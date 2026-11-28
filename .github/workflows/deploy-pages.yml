@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Rules regression (100 simulated games)
+        run: node tests/rules-regression.cjs
       - name: Prepare static site
         run: |
           python3 tools/build_release.py _site
