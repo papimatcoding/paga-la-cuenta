@@ -30,6 +30,31 @@ with sync_playwright() as pw:
                 break
             time.sleep(3)
         assert host.title() == expected, (host.title(), expected)
+        # PWA resources are served by Pages, not just checked in.
+        manifest = host.request.get(url + "manifest.webmanifest")
+        assert manifest.ok
+        meta = manifest.json()
+        assert meta["display"] == "standalone"
+        for icon in meta["icons"]:
+            response = host.request.get(url + icon["src"])
+            assert response.ok and response.body().startswith(bytes.fromhex("89504e470d0a1a0a"))
+        host.wait_for_function("() => navigator.serviceWorker.getRegistration().then(r=>Boolean(r&&r.active))",timeout=30000)
+        # Verify the shell works offline in an isolated browser context.
+        offline = browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+        p = offline.new_page()
+        p.goto(url)
+        p.wait_for_function("() => navigator.serviceWorker.getRegistration().then(r=>Boolean(r&&r.active))",timeout=30000)
+        p.reload()
+        offline.set_offline(True)
+        p.reload()
+        expect(p.locator("#solo")).to_be_visible(timeout=15000)
+        p.locator("#solo").click()
+        expect(p.locator("#hand .card").first).to_be_visible(timeout=15000)
+        offline.close()
+        host.locator("#socialEntry").click()
+        expect(host.locator("#socialDialog")).to_be_visible()
+        expect(host.locator("#authEmail")).to_be_visible()
+        host.locator("#socialClose").click()
         host.locator("#name").fill("QA Host")
         host.locator("#create").click()
         expect(host.locator("#waiting")).to_be_visible(timeout=20000)
