@@ -64,7 +64,7 @@ grant execute on function public.ronda_save_match() to service_role;
 create trigger ronda_match_completed after update on public.ronda_rooms for each row execute function public.ronda_save_match();
 
 create function public.ronda_social(p_user uuid,p_command jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
-declare kind text:=p_command->>'type'; target uuid; low uuid; high uuid; profile jsonb; result jsonb; code text; handle_value text; n text; av text; rel public.ronda_friends%rowtype; invite public.ronda_invites%rowtype;
+declare kind text:=p_command->>'type'; target uuid; low uuid; high uuid; profile jsonb; result jsonb; room_value text; handle_value text; n text; av text; rel public.ronda_friends%rowtype; invite public.ronda_invites%rowtype;
 begin
  if p_user is null then return jsonb_build_object('error','AUTH_REQUIRED'); end if;
  if kind='profile' then
@@ -97,9 +97,9 @@ begin
     delete from public.ronda_invites where (sender=p_user and recipient=target) or (sender=target and recipient=p_user);
    elsif kind='invite' then
     if not exists(select 1 from public.ronda_friends where a=low and b=high and status='accepted') then return jsonb_build_object('error','NOT_FRIENDS'); end if;
-    code:=coalesce(p_command->>'room','');
-    if not exists(select 1 from public.ronda_rooms r where r.code=code and not coalesce((r.state->>'closed')::boolean,false) and (r.state->'game' is null or r.state->'game'='null'::jsonb) and exists(select 1 from jsonb_array_elements(r.state->'members') m where m->>'userId'='acct:'||p_user::text)) then return jsonb_build_object('error','ROOM_UNAVAILABLE'); end if;
-    insert into public.ronda_invites(sender,recipient,room_code) values(p_user,target,code)
+    room_value:=coalesce(p_command->>'room','');
+    if not exists(select 1 from public.ronda_rooms r where r.code=room_value and not coalesce((r.state->>'closed')::boolean,false) and (r.state->'game' is null or r.state->'game'='null'::jsonb) and exists(select 1 from jsonb_array_elements(r.state->'members') m where m->>'userId'='acct:'||p_user::text)) then return jsonb_build_object('error','ROOM_UNAVAILABLE'); end if;
+    insert into public.ronda_invites(sender,recipient,room_code) values(p_user,target,room_value)
     on conflict(sender,recipient,room_code) do update set expires_at=now()+interval '20 minutes',created_at=now();
    end if;
   elsif kind='dismiss' then
