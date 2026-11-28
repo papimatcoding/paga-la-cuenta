@@ -4,7 +4,7 @@
 const $=id=>document.getElementById(id);
 const base=CLOUD_URL.split("/functions/")[0]+"/auth/v1";
 const storage="rondaAuth7";
-let session=null, data=null, refreshWork=null, busy=false, activeTab="profile", installEvent=null, currentPage="play", requestedTab="profile";
+let session=null, data=null, refreshWork=null, busy=false, activeTab="profile", installEvent=null, currentPage="play", requestedTab="profile", overviewBusy=false, socialRevision=0, inviteFlow=false;const sentInvites=new Map();
 try{session=JSON.parse(localStorage.getItem(storage)||"null")}catch{}
 function save(s){session=s; if(s)localStorage.setItem(storage,JSON.stringify(s));else localStorage.removeItem(storage)}
 function tokenRecord(d){return {access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Number(d.expires_at)||Math.floor(Date.now()/1000)+(Number(d.expires_in)||3600),user_id:d.user?.id||session?.user_id||null}}
@@ -47,7 +47,7 @@ function render(){
   let label="@"+friend.handle+" · "+(friend.status==="accepted"?(friend.online?"Activo recientemente":"Desconectado"):(friend.incoming?"Solicitud recibida":"Solicitud enviada"));
   let actions=showPerson(friends,friend,label);
   if(friend.status==="pending"&&friend.incoming)button(actions,"Aceptar",()=>command({type:"accept",target:friend.user_id}),"");
-  if(friend.status==="accepted"&&cloud&&!v&&room&&cloudAccount===identity())button(actions,"Invitar",()=>command({type:"invite",target:friend.user_id,room}),"");
+  if(friend.status==="accepted"&&!v&&(!cloud||cloudAccount===identity())){let sent=cloud&&sentInvites.get(room+"|"+friend.user_id)>Date.now();let b=button(actions,sent?"Enviada ✓":cloud?"Invitar":"Jugar juntos",()=>inviteFriend(friend),"");b.disabled=!!sent||inviteFlow||cloud&&roster.length>=8}
   button(actions,friend.status==="accepted"?"Quitar":friend.incoming?"Rechazar":"Cancelar",()=>{if(friend.status!=="accepted"||confirm("¿Quitar de tus amigos a "+friend.display_name+"?"))command({type:"remove",target:friend.user_id})});
  }
  if(!friends.children.length)row(friends,"p","Todavía no tienes amigos. Busca su usuario exacto.","social-empty");
@@ -59,10 +59,10 @@ function render(){
  let stats=$("progressStats");stats.replaceChildren();for(let [label,val] of [["Partidas",st.games],["Victorias",st.wins],["% victoria",st.games?Math.round(st.wins/st.games*100)+"%":"—"],["Mejor saldo",st.best==null?"—":money(Number(st.best))]]){let el=document.createElement("div");row(el,"strong",String(val));row(el,"small",label);stats.append(el)}
  let achievements=$("achievementList");achievements.replaceChildren();for(let x of unlocked(st)){let el=document.createElement("div");el.className="achievement"+(x.done?" earned":"");row(el,"span",x.done?"✓":"·","achievement-icon");let text=document.createElement("div");row(text,"b",x.title);row(text,"small",x.desc);el.append(text);achievements.append(el)}
  let recent=$("socialRecent");recent.replaceChildren();for(let g of data?.recent||[]){let el=document.createElement("div");row(el,"b",g.won?(g.tied?"Victoria compartida":"Victoria"):"Derrota");row(el,"small",new Date(g.finished_at).toLocaleDateString("es-ES")+" · "+g.rounds+" rondas");row(el,"strong",money(Number(g.balance)));recent.append(el)}if(!recent.children.length)row(recent,"p","Aquí aparecerán tus partidas online completadas.","social-empty");
- updateResume();
+ updateResume();roomChanged();
 }
-async function refresh(announce=true){if(!session||busy)return;try{let result=await request({type:"overview"});data=result;if(result.profile?.user_id&&!session.user_id){session.user_id=result.profile.user_id;save(session)}render();if(announce)showMessage("")}catch(e){if(announce)showMessage(errorText(e));render()}}
-async function command(c,announce=true){if(busy)return false;busy=true;try{let d=await request(c);if(c.type==="search"){let box=$("searchResult");box.replaceChildren();if(d.profile){let actions=showPerson(box,d.profile);button(actions,"Añadir",()=>command({type:"request",target:d.profile.user_id}),"")}else row(box,"p","No hemos encontrado ese usuario.","social-empty")}else{data=d;$("profileForm").dataset.edited="";render()}if(announce)showMessage(c.type==="invite"?"Invitación enviada.":c.type==="request"?"Solicitud enviada.":"");return true}catch(e){showMessage(errorText(e));return false}finally{busy=false}}
+async function refresh(announce=true){if(!session||busy||overviewBusy)return;overviewBusy=true;let revision=socialRevision,uid=session.user_id;try{let result=await request({type:"overview"});if(revision!==socialRevision||!session||session.user_id!==uid)return;data=result;if(result.profile?.user_id&&!session.user_id){session.user_id=result.profile.user_id;save(session)}render();if(announce)showMessage("")}catch(e){if(revision===socialRevision&&announce)showMessage(errorText(e));}finally{overviewBusy=false}}
+async function command(c,announce=true){if(busy)return false;busy=true;socialRevision++;try{let d=await request(c);if(c.type==="search"){let box=$("searchResult");box.replaceChildren();if(d.profile){let actions=showPerson(box,d.profile);button(actions,"Añadir",()=>command({type:"request",target:d.profile.user_id}),"")}else row(box,"p","No hemos encontrado ese usuario.","social-empty")}else{data=d;$("profileForm").dataset.edited="";render()}if(announce)showMessage(c.type==="invite"?"Invitación enviada.":c.type==="request"?"Solicitud enviada.":"");return true}catch(e){showMessage(errorText(e));return false}finally{busy=false}}
 const pageTitles={profile:["Perfil","Tu identidad en La Última Ronda."],friends:["Amigos","Tu mesa empieza aquí."],progress:["Logros","Cada partida cuenta."]};
 function showPage(page){
  if(!["play","cards","profile","friends","progress"].includes(page))page="play";
@@ -74,9 +74,31 @@ function showPage(page){
  if(social){requestedTab=page;$("socialTitle").textContent=pageTitles[page][0];$("socialSubtitle").textContent=pageTitles[page][1];showMessage("");render();refresh(false)}
  document.querySelector("main").scrollTop=0;window.scrollTo(0,0);
 }
-function showGame(){$("libraryScreen").classList.add("hidden");$("socialDialog").classList.add("hidden");$("appNav").classList.add("hidden");currentPage="play"}
+function showGame(){roomChanged();$("libraryScreen").classList.add("hidden");$("socialDialog").classList.add("hidden");$("appNav").classList.add("hidden");currentPage="play"}
 function openSocial(){showPage("profile")}
-window.RondaApp={showPage,showGame};
+function roomChanged(){
+ const available=cloud&&!v&&!!room;
+ const direct=available&&!!identity()&&cloudAccount===identity();
+ $("inviteFriends").disabled=!available||roster.length>=8;
+ $("roomInviteHint").textContent=direct?"Invita a un amigo de tu lista o comparte el enlace.":available?"Como invitado puedes compartir el enlace. Para usar tu lista de amigos, inicia sesión antes de crear la mesa.":"";
+ $("friendRoomBanner").classList.toggle("hidden",!available);
+ $("friendRoomCode").textContent=available?room:"";
+}
+async function inviteFriend(friend){
+ if(inviteFlow||busy||!identity()||v)return;
+ if(cloud&&(!room||cloudAccount!==identity())){showMessage("Crea una sala con tu cuenta antes de invitar.");return}
+ inviteFlow=true;let destination=room;
+ try{
+  if(!cloud){showPage("play");await enterCloud("create");if(!cloud||!room||v||cloudAccount!==identity()){showMessage("No se pudo crear la sala.");return}destination=room}
+  if(roster.length>=8){showMessage("La mesa está llena.");$("roomInviteStatus").textContent="La mesa está llena.";return}
+  const ok=await command({type:"invite",target:friend.user_id,room:destination});
+  if(ok){sentInvites.set(destination+"|"+friend.user_id,Date.now()+60000);$("roomInviteStatus").textContent="Invitación enviada a "+friend.display_name+".";showMessage("Invitación enviada a "+friend.display_name+".")}
+  else $("roomInviteStatus").textContent=$("socialMessage").textContent||"No se pudo enviar la invitación. Inténtalo de nuevo.";
+ }finally{inviteFlow=false;render()}
+}
+$("inviteFriends").onclick=()=>{if(cloud&&!v&&identity()&&cloudAccount===identity())showPage("friends");else if(cloud&&!v)$("shareRoom").click()};
+$("backToRoom").onclick=()=>showPage("play");
+window.RondaApp={showPage,showGame,roomChanged};
 for(const b of $("appNav").querySelectorAll("[data-page]"))b.onclick=()=>showPage(b.dataset.page);
 $("socialEntry").onclick=openSocial;$("socialOpen").onclick=openSocial;
 for(let tab of ["profile","friends","progress"])$("tab-"+tab).onclick=()=>showPage(tab);
@@ -115,5 +137,5 @@ if("serviceWorker" in navigator&&window.isSecureContext){
 $("releaseClose").onclick=()=>$("releaseDialog").close();
 if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Actualizado · versión "+APP_VERSION);setTimeout(()=>{if(!updatePending&&!controllerChanged)updateNotice("")},5500)}
 localStorage.setItem("rondaAppVersion",APP_VERSION);
-render();recoverFromLink().then(()=>refresh(false));setInterval(()=>{if(session&&!document.hidden&&(!cloud&&!v||!$("socialDialog").classList.contains("hidden")))refresh(false)},45000);
+render();recoverFromLink().then(()=>refresh(false));setInterval(()=>{if(session&&!document.hidden&&!v)refresh(false)},15000);document.addEventListener("visibilitychange",()=>{if(session&&!document.hidden&&!v)refresh(false)});
 })();
