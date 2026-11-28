@@ -284,7 +284,7 @@ function refreshDailyNotices(){
  notice.classList.toggle("hidden",!claims.length&&!fresh);
  $("dailyNoticeTitle").textContent=claims.length?"Recompensas por recoger":"Novedades de hoy";
  $("dailyNoticeDetail").textContent=claims.length?claims.length+" misiones completadas":fresh?"Nuevas ofertas y misiones diarias":"";
- if(!valid||!nativeNoticesEnabled()||!d.day_key)return;
+ if(!valid||!nativeNoticesEnabled()||!d.day_key||!("serviceWorker" in navigator))return;
  const signature=d.day_key+"|"+claims.map(m=>m.id).sort().join(",");
  const key=dailyKey("notified");
  if(storageGet(key)===signature)return;
@@ -314,8 +314,9 @@ const APP_VERSION=document.title.split("·").pop().trim(),APP_BUILD=document.que
 let registration=null,remoteRelease=null,checkingUpdate=false,installingUpdate=false,waitingBuild=null,activeBuild=null,applying=false;
 function safeToReload(){return !cloud&&!v&&!busy&&!progressBusy&&!document.querySelector("dialog[open]:not(#releaseDialog)")&&!(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)&&document.activeElement?.closest("#profileForm,#socialAuthForm,#passwordResetForm"))&&!$("profileForm").dataset.edited&&!$("authPassword").value&&!$("newPassword").value}
 function updateNotice(t){$("updateStatus").textContent=t;$("updateStatus").classList.toggle("hidden",!t)}
-function newerRelease(){return remoteRelease&&remoteRelease.build!==APP_BUILD}
-function knownUpdate(){return !!newerRelease()||!!(waitingBuild&&waitingBuild.build!==APP_BUILD)||!!(activeBuild&&activeBuild.build!==APP_BUILD)}
+function compareVersions(a,b){const x=a.split(".").map(Number),y=b.split(".").map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const delta=(x[i]||0)-(y[i]||0);if(delta)return Math.sign(delta)}return 0}
+function newerRelease(){return !!remoteRelease&&remoteRelease.build!==APP_BUILD&&compareVersions(remoteRelease.version,APP_VERSION)>=0}
+function knownUpdate(){return newerRelease()}
 function paintUpdate(){
  const available=knownUpdate();
  $("updateBanner").classList.toggle("hidden",!available);
@@ -371,7 +372,7 @@ async function installRelease(){
  installingUpdate=true;paintUpdate();$("releaseState").textContent="Descargando y verificando…";
  try{
   if(!registration)throw Error("worker");
-  const target=newerRelease()?{build:remoteRelease.build,sha256:remoteRelease.sha256}:waitingBuild||activeBuild;
+  const target=newerRelease()?{build:remoteRelease.build,sha256:remoteRelease.sha256}:null;
   if(!target||target.build===APP_BUILD)throw Error("worker");
   await registration.update();
   // Only activate the worker that actually cached and verified the expected build.
@@ -399,7 +400,7 @@ async function installRelease(){
 function openUpdate(){if(!$("releaseDialog").open)$("releaseDialog").showModal();paintUpdate();checkRelease(true)}
 if("serviceWorker" in navigator&&window.isSecureContext){
  navigator.serviceWorker.addEventListener("controllerchange",()=>{inspectWorkers();checkRelease()});
- navigator.serviceWorker.addEventListener("message",e=>{if(e.data?.type==="RondaDailyOpen"&&!cloud&&!v){showPage("progress");selectProgress(e.data.section==="shop"?"shop":"missions")}});
+ navigator.serviceWorker.addEventListener("message",e=>{if(e.data?.type==="RondaDailyOpen"&&safeToReload()){showPage("progress");selectProgress(e.data.section==="shop"?"shop":"missions")}});
  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;inspectWorkers();reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
 }
 function checkUpdates(){if(!document.hidden){registration?.update().catch(()=>{});checkRelease()}}
