@@ -33,4 +33,4 @@ self.addEventListener("fetch",event=>{
  })());
 });
 
-self.addEventListener("notificationclick",event=>{event.notification.close();const section=event.notification.data?.section==="shop"?"shop":"missions";event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});const client=windows.find(c=>c.url.startsWith(root.href));if(client){await client.focus();client.postMessage({type:"RondaDailyOpen",section});return}const url=new URL("./",root);url.searchParams.set("progress",section);await self.clients.openWindow(url.href)})())});
+self.addEventListener("notificationclick",event=>{event.notification.close();const section=["shop","update"].includes(event.notification.data?.section)?event.notification.data.section:"missions";event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});const client=windows.find(c=>c.url.startsWith(root.href));if(client){await client.focus();client.postMessage({type:"RondaDailyOpen",section});return}const url=new URL("./",root);url.searchParams.set("progress",section);await self.clients.openWindow(url.href)})())});

@@ -267,12 +267,12 @@ function paintNotifyToggle(){
  const supported="Notification" in window&&"serviceWorker" in navigator&&window.isSecureContext;
  const b=$("dailyNotifyToggle");b.disabled=!supported;b.setAttribute("aria-pressed",String(nativeNoticesEnabled()));
  b.textContent="Avisos del dispositivo: "+(nativeNoticesEnabled()?"sí":"no");
- $("dailyNotifyInfo").textContent=!supported?"Este navegador no admite avisos del dispositivo. Los avisos del juego siguen disponibles.":Notification.permission==="denied"?"Permiso bloqueado. Puedes cambiarlo en los ajustes del navegador.":"Avisos opcionales mientras la aplicación está abierta. No se envían si está cerrada.";
+ $("dailyNotifyInfo").textContent=!supported?"Este navegador no admite avisos del dispositivo. Los avisos del juego siguen disponibles.":Notification.permission==="denied"?"Permiso bloqueado. Puedes cambiarlo en los ajustes del navegador.":"Avisos de misiones, recompensas y nuevas versiones detectadas. Por ahora requieren que la aplicación esté abierta.";
 }
 async function toggleDailyNotifications(){
  if(nativeNoticesEnabled()){storagePut("rondaDailyNative","0");paintNotifyToggle();return}
  if(!("Notification" in window))return;
- try{const permission=await Notification.requestPermission();storagePut("rondaDailyNative",permission==="granted"?"1":"0")}catch{storagePut("rondaDailyNative","0")}paintNotifyToggle();
+ try{const permission=await Notification.requestPermission();storagePut("rondaDailyNative",permission==="granted"?"1":"0")}catch{storagePut("rondaDailyNative","0")}paintNotifyToggle();if(nativeNoticesEnabled())checkRelease();
 }
 function refreshDailyNotices(){
  const d=progressData,uid=identity(),valid=uid&&d&&progressUser===uid;
@@ -358,9 +358,16 @@ async function checkRelease(manual=false){
   if(!/^[a-f0-9]{16}$/.test(d.build)||!/^[0-9]+(?:\.[0-9]+){1,3}$/.test(d.version)||d.entry!=="latest.html"||!/^[a-f0-9]{64}$/.test(d.sha256)||!Array.isArray(d.notes))throw Error("manifest");
   remoteRelease={...d,notes:d.notes.filter(x=>typeof x==="string").slice(0,8).map(x=>x.slice(0,250))};
   await inspectWorkers();
+  await notifyRelease();
   if(manual)$("releaseState").textContent=knownUpdate()?"Lista para actualizar.":"Tienes la última versión.";
  }catch{if(manual)$("releaseState").textContent="No se pudo consultar la versión publicada. Revisa tu conexión."}
  finally{checkingUpdate=false;paintUpdate()}
+}
+async function notifyRelease(){
+ if(!nativeNoticesEnabled()||!newerRelease()||!registration?.active)return;
+ const key="rondaNotifiedRelease",release=remoteRelease;
+ if(storageGet(key)===release.build)return;
+ try{await registration.showNotification("La Última Ronda · Nueva actualización",{body:"Ya está disponible la versión "+release.version+". Actualiza cuando termines la partida.",icon:"./icons/icon-192.png",tag:"ronda-release",data:{section:"update"}});storagePut(key,release.build)}catch{}
 }
 function watchWorker(worker){if(!worker)return;worker.addEventListener("statechange",()=>{if(["installed","activated","redundant"].includes(worker.state))inspectWorkers()})}
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -400,7 +407,7 @@ async function installRelease(){
 function openUpdate(){if(!$("releaseDialog").open)$("releaseDialog").showModal();paintUpdate();checkRelease(true)}
 if("serviceWorker" in navigator&&window.isSecureContext){
  navigator.serviceWorker.addEventListener("controllerchange",()=>{inspectWorkers();checkRelease()});
- navigator.serviceWorker.addEventListener("message",e=>{if(e.data?.type==="RondaDailyOpen"&&safeToReload()){showPage("progress");selectProgress(e.data.section==="shop"?"shop":"missions")}});
+ navigator.serviceWorker.addEventListener("message",e=>{if(e.data?.type==="RondaDailyOpen"&&safeToReload()){if(e.data.section==="update")openUpdate();else{showPage("progress");selectProgress(e.data.section==="shop"?"shop":"missions")}}});
  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;inspectWorkers();reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
 }
 function checkUpdates(){if(!document.hidden){registration?.update().catch(()=>{});checkRelease()}}
@@ -421,5 +428,5 @@ async function adoptCurrentBuild(){
 }
 setInterval(adoptCurrentBuild,5000);
 localStorage.setItem("rondaAppVersion",APP_VERSION);paintUpdate();checkRelease();
-render();recoverFromLink().then(()=>refresh(false));setInterval(()=>{if(session&&!document.hidden&&!v){refresh(false);if(identity()&&(currentPage==="progress"||Date.now()-progressLoadedAt>60000))loadProgress(true)}},15000);document.addEventListener("visibilitychange",()=>{if(session&&!document.hidden&&!v){refresh(false);if(identity())loadProgress(true)}});const requestedSection=new URL(location.href).searchParams.get("progress");if(["shop","missions"].includes(requestedSection)&&!cloud&&!v){showPage("progress");selectProgress(requestedSection)}
+render();recoverFromLink().then(()=>refresh(false));setInterval(()=>{if(session&&!document.hidden&&!v){refresh(false);if(identity()&&(currentPage==="progress"||Date.now()-progressLoadedAt>60000))loadProgress(true)}},15000);document.addEventListener("visibilitychange",()=>{if(session&&!document.hidden&&!v){refresh(false);if(identity())loadProgress(true)}});const requestedSection=new URL(location.href).searchParams.get("progress");if(requestedSection==="update"&&safeToReload())openUpdate();if(["shop","missions"].includes(requestedSection)&&!cloud&&!v){showPage("progress");selectProgress(requestedSection)}
 })();
