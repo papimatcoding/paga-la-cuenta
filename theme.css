@@ -424,3 +424,62 @@ body:has(#game.hidden) .progress-nav button[aria-pressed=true]{outline:1px solid
 @media(max-width:899px){#game .hand{--fan-width:clamp(70px,19vw,93px)}#game .hand .card .price{font-size:12px}#game .opponent-backs{height:16px}#game .opponent-backs i{height:15px;flex-basis:10px;width:10px;margin-left:-3px;font-size:7px}.destination-ticket{grid-template-columns:46px minmax(0,1fr) 38px;padding:9px;gap:7px}.destination-code{width:46px;min-height:56px}.destination-ticket b{font-size:21px}#lobby .hero-copy{font-size:11px}}
 @media(max-width:899px) and (max-height:540px){#game .hand{--fan-width:clamp(64px,9vw,84px);padding-top:10px}#game .hand .card.selected,#game .hand .card:focus-visible{transform:translateY(-7px)!important}#game .opponent-backs{height:13px}#game .opponent-backs i{height:12px;width:9px;flex-basis:9px;font-size:6px}}
 @media(prefers-reduced-motion:reduce){#game .hand .card{transition:none!important}}
+
+/* 8.4 / final responsive layout contract */
+#lobby .hero-art{display:block;width:42%;max-width:185px;bottom:15px;transform:none}
+#lobby .hero-art .atlas-art{display:block;width:100%;height:auto}
+#lobby .lobby-desk:has(#waiting:not(.hidden)) #waiting{order:-2}
+#lobby .lobby-desk:has(#waiting:not(.hidden)) .desk-heading{order:-3}
+#lobby .lobby-desk:has(#waiting:not(.hidden)) .destination-ticket,#lobby .lobby-desk:has(#waiting:not(.hidden)) .destination-next,#lobby .lobby-desk:has(#waiting:not(.hidden)) .desk-actions,#lobby .lobby-desk:has(#waiting:not(.hidden)) .match-setup,#lobby .lobby-desk:has(#waiting:not(.hidden)) .guest-field{display:none}
+#lobby #waiting{border:1px solid #b49b69;border-radius:10px;padding:12px;background:#263f35;min-width:0}
+#lobby .member-card{border-radius:8px;min-width:0}
+#game .hand{touch-action:pan-y;grid-auto-flow:column;justify-content:center;overscroll-behavior-x:none}
+#game .hand .card{justify-self:start;min-width:0;touch-action:manipulation}
+#game .hand .card.selected:focus-visible{z-index:4}
+#game .hand .card.unavailable.selected{opacity:1}
+#game .handtitle{flex-wrap:wrap;gap:3px 6px}
+#game .handtitle h3{margin:0}
+#game .hand-nav{display:inline-flex;align-items:center;gap:3px;margin-left:auto}
+#game .hand-nav button{min-width:29px;min-height:26px;padding:0 6px;font-size:17px;line-height:1}
+#game .hand-nav small{min-width:27px;text-align:center;font-size:10px}
+#game .handtitle #handInfo{white-space:nowrap;font-size:10px}
+#game .opponent-backs{display:grid;grid-template-columns:repeat(var(--back-tracks,4),minmax(0,1fr)) 13px;width:min(100%,98px);gap:0;padding:0;overflow:visible}
+#game .opponent-backs[data-count="0"]{display:none}
+#game .opponent-backs[data-count="1"]{grid-template-columns:13px;justify-content:start}
+#game .opponent-backs i{margin:0;justify-self:start;min-width:0}
+#game .opponent-backs[data-cosmetic-back=back_indigo] i{background:repeating-radial-gradient(ellipse at 50% 100%,#253f69 0 3px,#5276a2 4px 5px,#253f69 6px 9px)}
+#game .opponent-backs[data-cosmetic-back=back_sakura] i{background:radial-gradient(circle at 25% 25%,#efb8b7 0 10%,transparent 12%),radial-gradient(circle at 75% 65%,#f2d2c4 0 10%,transparent 12%),#683f54}
+#game .opponent-backs[data-cosmetic-back=back_koi] i{background:repeating-linear-gradient(45deg,#954f37 0 4px,#d8b478 5px 6px,#1f544c 7px 10px)}
+#game .opponent-backs[data-cosmetic-back=back_dragon] i{background:repeating-radial-gradient(ellipse at 40% 60%,#6b4d25 0 3px,#d5a75d 4px 5px,#332c21 6px 9px)}
+#game .round-social{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#game .round-social.hidden{display:none!important}
+#game #roundPaid{display:flex;flex:1 1 125px;gap:3px 7px;align-items:baseline;flex-wrap:wrap;min-width:0}
+#game #roundPaid .settled-label{font-size:8px;color:#edce95;font-weight:800;letter-spacing:.04em}
+#game #roundPaid strong{font-size:14px;color:#f5e1ba;white-space:nowrap}
+#game #roundPaid small{font-size:9px;line-height:1.2;flex-basis:100%}
+#game #roundReceipt{font-size:10px;min-height:27px;padding:3px 6px}
+.paid-ticket .ticket-breakdown{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px dashed #a79673}
+.paid-ticket .ticket-breakdown>div{display:flex;align-items:baseline;justify-content:space-between;gap:9px;font-size:12px}
+.paid-ticket .ticket-breakdown b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.paid-ticket .ticket-payments>small{font-size:9px;font-weight:800;letter-spacing:.1em;color:#635a49}
+.passport-identity{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr) 35px;align-items:center;gap:12px;padding:15px;border:1px solid #ad9366;background:linear-gradient(115deg,#e9d8b7,#f3e7d0);color:#354c3c;border-radius:10px}
+.passport-identity>div{display:grid;gap:4px;min-width:0}
+.passport-identity>div>small{font-size:9px;font-weight:800;color:#6b5941;letter-spacing:.1em}
+.passport-identity b{font:700 22px/1.1 Georgia,serif;overflow-wrap:anywhere}
+.passport-identity>div>span{font-size:11px;color:#4f5c46}
+.passport-identity .social-avatar{width:60px;height:60px}
+.passport-stamp{display:grid;place-items:center;justify-self:end;width:33px;height:33px;transform:rotate(-12deg);border:2px solid #a2573c;border-radius:50%;font-size:22px;color:#a2573c}
+#profileExtras{border-top:1px solid #897b55;padding-top:12px}
+#profileExtras .profile-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#profileExtras .profile-tools>button{min-height:42px}
+#profileExtras .profile-tools>small{grid-column:1/-1}
+.section-label{display:flex;gap:8px;align-items:center;border-bottom:1px solid #65745c;padding:6px 0}
+.section-label>span{font-size:10px;letter-spacing:.05em;color:#d9bd83;font-weight:800}
+.social-shell .section-label h3{margin:0;font:700 20px/1.2 Georgia,serif}
+#progressNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#progressNav button{min-height:37px;padding:6px 2px;font-size:11px;white-space:normal;line-height:1.15}
+#progressNav button:first-child{grid-column:span 2}
+#progressNav button[data-progress-page=restaurants]{grid-column:span 2}
+@media(min-width:900px){#game .hand .card .price{font-size:16px}#game .handtitle{gap:10px}#progressNav{grid-template-columns:repeat(8,minmax(0,1fr))}#progressNav button[data-progress-page=restaurants]{grid-column:span 1}}
+@media(max-width:899px){#game .hand .card .category-mark{font-size:10px}#game .hand-nav button{min-height:24px}#game .opponent-backs{grid-template-columns:repeat(var(--back-tracks,4),minmax(0,1fr)) 10px;width:min(100%,70px)}#game .opponent-backs[data-count="1"]{grid-template-columns:10px}#profileExtras .profile-tools button{font-size:11px}}
+@media(max-height:540px) and (max-width:899px){#game .hand .card{height:clamp(70px,20dvh,94px);grid-template-rows:10px 15px minmax(0,1fr) 19px;gap:1px;padding:3px}#game .hand{padding-top:9px;padding-bottom:2px}#game .handtitle #handInfo{font-size:9px}#game .hand-nav button{min-height:20px;font-size:14px}#game .opponent-backs{grid-template-columns:repeat(var(--back-tracks,4),minmax(0,1fr)) 9px;width:min(100%,63px)}#game .opponent-backs[data-count="1"]{grid-template-columns:9px}#game .round-social{gap:3px}#game #roundPaid small{font-size:8px}#game #roundReceipt{min-height:22px}}
