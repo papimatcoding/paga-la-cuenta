@@ -21,12 +21,8 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Prepare static site
         run: |
-          mkdir -p _site
-          cp index.html theme.css social.js manifest.webmanifest sw.js _site/
-          mkdir -p _site/icons
-          cp icons/icon.svg _site/icons/
+          python3 tools/build_release.py _site
           python3 tools/build_icons.py _site
-          touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
