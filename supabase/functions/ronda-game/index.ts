@@ -43,7 +43,7 @@ Deno.serve(async req=>{
   if(b.type==="get"){
    if(r.closed)fault("ROOM_CLOSED");
    const ss=snapshot(r,user);
-   if(b.version===r.version)return reply({unchanged:true,version:r.version,botDue:r.botDue,turnDue:r.turnDue??null,turnSeconds:r.turnSeconds||30,botSpeed:r.botSpeed||2200,serverNow:Date.now()});
+   if(b.version===r.version)return reply({protocol:3,unchanged:true,version:r.version,botDue:r.botDue,turnDue:r.turnDue??null,turnSeconds:r.turnSeconds||30,botSpeed:r.botSpeed||2200,serverNow:Date.now()});
    return reply(ss);
   }
   if(b.type==="join"){
@@ -54,7 +54,7 @@ Deno.serve(async req=>{
   const next=transition(r,user,b);
   const updated=await db("ronda_rooms?code=eq."+code+"&version=eq."+r.version,"PATCH",{state:next,version:next.version,updated_at:new Date().toISOString()},"return=representation");
   if(!updated?.length)fault("STALE_ROOM");
-  if(b.type==="leave")return reply({left:true});
+  if(b.type==="leave"||b.type==="close")return reply({left:true});
   return reply(snapshot(next,user));
  }catch(e){let code=String(e?.message||"");if(!Object.hasOwn(errors,code)){console.error("unexpected room error",e?.name);code="DATABASE_ERROR"}return reply({error:code},errors[code]);}
 });
