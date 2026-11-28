@@ -21,6 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: node tests/rules-regression.cjs
+      - run: node tests/push-regression.cjs
       - run: python -m pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser_smoke.py

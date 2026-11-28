@@ -46,6 +46,7 @@ with sync_playwright() as pw:
     for width,height in [(390,844),(360,640),(393,873),(873,393),(844,390),(1366,768)]:
         context = browser.new_context(viewport={"width":width,"height":height},is_mobile=width<500,has_touch=width<900,reduced_motion="reduce")
         page = context.new_page()
+        page.add_init_script("""Object.defineProperty(navigator, 'vibrate', {configurable:true,value:(pattern)=>{window.qaVibration=pattern;return true}});""")
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
@@ -75,6 +76,18 @@ with sync_playwright() as pw:
             else:
                 expect(page.locator("#socialDialog")).to_be_visible()
                 expect(page.locator("#authEmail")).to_be_visible()
+            if key=="profile":
+                expect(page.locator("#pushToggle")).to_be_disabled()
+                expect(page.locator("#pushTest")).to_be_disabled()
+                page.locator("#profileSettings").click()
+                expect(page.locator("#feedbackDialog")).to_be_visible()
+                page.locator("#vibrateEnabled").check()
+                page.locator("#testVibration").click()
+                assert page.evaluate("window.qaVibration") == [60,40,60]
+                expect(page.locator("#vibrationStatus")).to_contain_text("Se ha solicitado")
+                page.locator("#vibrateEnabled").uncheck()
+                expect(page.locator("#testVibration")).to_be_disabled()
+                page.locator("#feedbackClose").click()
             page.screenshot(path=str(out / f"{width}x{height}-{key}.png"))
         page.locator("#nav-play").click()
         expect(page.locator("#lobby")).to_be_visible()

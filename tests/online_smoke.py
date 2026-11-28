@@ -10,6 +10,12 @@ out.mkdir(exist_ok=True)
 url = "https://papimatcoding.github.io/paga-la-cuenta/"
 expected = re.search(r"<title>(.*?)</title>", Path("index.html").read_text(encoding="utf-8")).group(1)
 
+def open_session(page):
+    if not page.locator("#sessionMenu").is_visible():
+        page.locator("#mobileMenu").click()
+    page.locator("#sessionMenu").click()
+    expect(page.locator("#sessionDialog")).to_be_visible()
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True)
     host_ctx = browser.new_context(viewport={"width":1366,"height":768}, reduced_motion="reduce")
@@ -113,7 +119,7 @@ with sync_playwright() as pw:
         game_id = guest.evaluate("() => v.gameId")
         # Menu is not leave: both clients remain in exactly the same group.
         for page in (guest,host):
-            page.locator("#sessionMenu").click()
+            open_session(page)
             page.locator("#sessionHome").click()
             expect(page.locator("#waiting")).to_be_visible()
             expect(page.locator("#game")).not_to_be_visible()
@@ -137,7 +143,7 @@ with sync_playwright() as pw:
     finally:
         if opened:
             if host.locator("#game").is_visible():
-                host.locator("#sessionMenu").click(timeout=5000)
+                open_session(host)
                 host.once("dialog",lambda d:d.accept())
                 host.locator("#sessionEnd").click(timeout=5000)
                 expect(host.locator("#lobby")).to_be_visible(timeout=15000)
