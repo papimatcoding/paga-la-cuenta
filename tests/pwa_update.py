@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
-import subprocess, sys, re, hashlib
+import subprocess, sys, re, hashlib, json
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -38,19 +38,28 @@ with TemporaryDirectory() as tmp:
             page.locator("#solo").click()
             expect(page.locator("#game")).to_be_visible()
             # Simulate another Pages deployment with a distinct build ID.
-            next_build = first+"-qa"
-            title = original_title+" QA"
+            next_build = "0123456789abcdef" if first!="0123456789abcdef" else "fedcba9876543210"
+            version = original_title.rsplit("·",1)[1].strip()+".1"
+            title = original_title.rsplit("·",1)[0]+"· "+version
             html = (root/"index.html").read_text().replace(first,next_build).replace(original_title,title)
             (root/"index.html").write_text(html)
             next_digest = hashlib.sha256((root/"index.html").read_bytes()).hexdigest()
             (root/"sw.js").write_text(re.sub(r'const HTML_SHA="[a-f0-9]{64}"', 'const HTML_SHA="'+next_digest+'"', worker.replace(first,next_build)))
+            (root/"release.json").write_text(json.dumps({"version":version,"build":next_build,"sha256":next_digest,"entry":"latest.html","notes":["QA update"]}))
+            # Keep latest.html stale deliberately: only the verified worker shell is valid.
             page.evaluate("navigator.serviceWorker.getRegistration().then(r=>r.update()).then(()=>true)")
             page.wait_for_function("navigator.serviceWorker.getRegistration().then(r=>!!r.waiting)",timeout=30000)
             page.wait_for_timeout(1200)
             assert page.title()==original_title
             expect(page.locator("#game")).to_be_visible()
             page.evaluate("leaveRoom(false)")
-            expect(page).to_have_title(title,timeout=20000)
+            assert page.title()==original_title
+            page.locator("#nav-profile").click()
+            page.locator("#profileUpdate").click()
+            expect(page.locator("#releaseVersion")).to_contain_text(version,timeout=10000)
+            expect(page.locator("#releaseState")).to_contain_text("Lista para actualizar",timeout=10000)
+            page.locator("#releaseApply").click()
+            expect(page).to_have_title(title,timeout=30000)
             assert page.evaluate("localStorage.getItem('rondaUpdateQa')")=="retained"
             page.wait_for_function("!!navigator.serviceWorker.controller",timeout=30000)
             ctx.set_offline(True)
@@ -64,7 +73,7 @@ with TemporaryDirectory() as tmp:
             page.locator("#solo").click()
             expect(page.locator("#hand .card").first).to_be_visible()
             assert not errors, errors
-            print("PASS: new release installed without interrupting practice; auto reload on exit; preserved storage; updated offline play.")
+            print("PASS: active game uninterrupted; manual verified update; stale recovery URL ignored; retained storage and offline play.")
             browser.close()
     finally:
         srv.shutdown()
