@@ -19,7 +19,7 @@ self.addEventListener("install",event=>event.waitUntil((async()=>{
  try{await cache.addAll(assets.map(url=>new Request(url,{cache:"reload"})));await cache.put(index,shell)}
  catch(e){await caches.delete(CACHE);throw e}
 })()));
-self.addEventListener("message",event=>{if(event.data?.type==="GET_BUILD")event.ports[0]?.postMessage({build:BUILD});if(event.data?.type==="ACTIVATE_UPDATE")event.waitUntil(self.skipWaiting())});
+self.addEventListener("message",event=>{if(event.data?.type==="GET_BUILD")event.ports[0]?.postMessage({build:BUILD,sha256:HTML_SHA});if(event.data?.type==="ACTIVATE_UPDATE"&&(!event.data.build||event.data.build===BUILD))event.waitUntil(self.skipWaiting())});
 self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",event=>{
  const req=event.request,u=new URL(req.url);
@@ -32,3 +32,5 @@ self.addEventListener("fetch",event=>{
   try{return nav?await checkedShell():await fetch(req)}catch{return new Response("No se pudo cargar esta versión. Vuelve a abrir el juego con conexión.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}})}
  })());
 });
+
+self.addEventListener("notificationclick",event=>{event.notification.close();const section=event.notification.data?.section==="shop"?"shop":"missions";event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});const client=windows.find(c=>c.url.startsWith(root.href));if(client){await client.focus();client.postMessage({type:"RondaDailyOpen",section});return}const url=new URL("./",root);url.searchParams.set("progress",section);await self.clients.openWindow(url.href)})())});
