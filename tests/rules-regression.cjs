@@ -85,6 +85,22 @@ for(const target of [1,2]){
  r=transition(r,"G",{type:"reaction",version:r.version,gameId:r.game.gameId,round:r.game.lastSettlement.round,reaction:"clap"},r.updatedAt+1);
  check(r.game.reactions.some(x=>x.i===1&&x.code==="clap"),"online reaction rejected");
 }
+{
+ let r=createRoom("H","ABCDEFGH","Host",0);
+ const move=(u,cmd)=>{r=transition(r,u,{...cmd,version:r.version},r.updatedAt+1)};
+ move("G",{type:"join",name:"Guest"});move("H",{type:"addbot"});move("H",{type:"start"});
+ const id=r.game.gameId, members=JSON.stringify(r.members);
+ let blocked=false;try{move("H",{type:"return_lobby",gameId:id})}catch(e){blocked=e.message==="GAME_ACTIVE"}check(blocked,"active match reset");
+ r.game.phase="end";r.botDue=r.turnDue=null;
+ blocked=false;try{move("G",{type:"return_lobby",gameId:id})}catch(e){blocked=e.message==="HOST_ONLY"}check(blocked,"guest reset room");
+ blocked=false;try{move("H",{type:"return_lobby",gameId:"stale"})}catch(e){blocked=e.message==="STALE_GAME"}check(blocked,"stale match reset");
+ move("H",{type:"return_lobby",gameId:id});
+ eq(JSON.stringify(r.members),members,"same party after menu");eq(r.game,null,"lobby reset");eq(r.closed,false,"room closed unexpectedly");eq(r.code,"ABCDEFGH","room code changed");
+ eq(snapshot(r,"G").game,null,"guest no longer in lobby");eq(r.turnDue,null,"turn deadline retained");
+ move("H",{type:"start"});check(r.game.gameId!==id,"match ID reused");eq(JSON.stringify(r.members),members,"party changed in next game");
+ r.game.phase="end";move("G",{type:"leave"});move("H",{type:"return_lobby",gameId:r.game.gameId});
+ check(r.members.every(p=>!p.left),"departed member retained");eq(r.members.length,2,"explicit leave failed");
+}
 let seed=82736;const originalRandom=Math.random;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 try{
  for(let k=0;k<100;k++){
