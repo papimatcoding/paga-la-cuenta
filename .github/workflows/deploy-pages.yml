@@ -23,6 +23,7 @@ jobs:
         run: |
           python3 tools/build_release.py _site
           python3 tools/build_icons.py _site
+          python3 tests/release_integrity.py _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
