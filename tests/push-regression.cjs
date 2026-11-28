@@ -12,6 +12,7 @@ async function fire(name,data){let promise;handlers[name]({...data,waitUntil:p=>
  await fire("push",{data:{json:()=>({kind:"daily"})}});assert.equal(notifications[1].data.section,"shop");
  await fire("push",{data:{json:()=>({kind:"test"})}});assert.equal(notifications[2].tag,"ronda-push-test");
  await fire("push",{data:{json:()=>{throw Error("bad payload")}}});assert.equal(notifications[3].data.section,"missions");
+ await fire("push",{data:{json:()=>({kind:"reward",count:2,daily:true})}});assert.equal(notifications[4].tag,"ronda-reward");assert.equal(notifications[4].data.section,"missions");
  await fire("notificationclick",{notification:{data:{section:"update"},close(){}}});assert.equal(opened[0],"https://papimatcoding.github.io/paga-la-cuenta/?progress=update");
  windows=[{url:"https://papimatcoding.github.io/paga-la-cuenta/",focus:async()=>focused++,postMessage:x=>messages.push(x)}];
  await fire("notificationclick",{notification:{data:{section:"shop"},close(){}}});assert.equal(focused,1);assert.equal(messages[0].section,"shop");

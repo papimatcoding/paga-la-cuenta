@@ -48,17 +48,35 @@ async function send(c:any,d:any,payload:any){
 const byEndpoint=(d:any)=>"ronda_push_devices?endpoint=eq."+enc(d.endpoint)+"&user_id=eq."+d.user_id;
 async function sweep(c:any){
  const rel=await release(),today=day(),due=now();
- const filter=rel?"&or=(last_day.neq."+today+",last_build.neq."+rel.build+")":"&last_day=neq."+today;
- const devices=await db("ronda_push_devices?next_attempt=lte."+enc(due)+filter+"&order=next_attempt.asc&limit=40");
- let sent=0,expired=0,failed=0;
+ const devices=await db("rpc/ronda_push_due_devices","POST",{p_day:today,p_build:rel?.build??null,p_cutoff:due});
+ const rewardWork=new Map<string,Promise<string[]>>();
+ function claimable(uid:string){
+  if(!rewardWork.has(uid))rewardWork.set(uid,(async()=>{
+   const p=await db("rpc/ronda_progress","POST",{p_user:uid,p_command:{action:"overview"}});
+   if(p?.error==="PROFILE_REQUIRED")return [];
+   if(!Array.isArray(p?.missions))throw Error("MISSIONS_UNAVAILABLE");
+   return p.missions.filter((m:any)=>!m.claimed&&m.current>=m.target&&typeof m.id==="string").map((m:any)=>m.id).sort();
+  })());
+  return rewardWork.get(uid)!;
+ }
+ let sent=0,expired=0,failed=0,checked=0;
+ const retry=()=>new Date(Date.now()+3600000).toISOString();
  for(let i=0;i<devices.length;i+=8)await Promise.all(devices.slice(i,i+8).map(async(d:any)=>{
   const updated=rel&&d.last_build!==rel.build,daily=d.last_day!==today;
-  const payload=updated?{kind:"update",version:rel.version,build:rel.build,daily}:{kind:"daily"};
-  try{await send(c,d,payload);await db(byEndpoint(d),"PATCH",{last_day:today,...(rel?{last_build:rel.build}:{}),updated_at:now(),next_attempt:now()});sent++}
-  catch(e:any){if([404,410].includes(e?.statusCode)){await db(byEndpoint(d),"DELETE");expired++}else{await db(byEndpoint(d),"PATCH",{next_attempt:new Date(Date.now()+3600000).toISOString()});failed++}}
+  let claims:string[]|null=null;
+  try{claims=await claimable(d.user_id)}catch{}
+  const count=claims?.filter(x=>!(d.notified_claims||[]).includes(x)).length||0;
+  const rewardFields=claims===null?{}:{reward_checked_at:due,notified_claims:claims};
+  if(!updated&&!daily&&!count){
+   await db(byEndpoint(d),"PATCH",{...rewardFields,next_attempt:claims===null?retry():now()});checked++;return;
+  }
+  const payload=updated?{kind:"update",version:rel.version,build:rel.build,daily,rewardCount:count}:count?{kind:"reward",count,daily}:{kind:"daily"};
+  try{await send(c,d,payload);await db(byEndpoint(d),"PATCH",{...rewardFields,last_day:today,...(rel?{last_build:rel.build}:{}),updated_at:now(),next_attempt:claims===null?retry():now()});sent++}
+  catch(e:any){if([404,410].includes(e?.statusCode)){await db(byEndpoint(d),"DELETE");expired++}else{await db(byEndpoint(d),"PATCH",{next_attempt:retry()});failed++}}
  }));
- return {ok:true,sent,expired,failed};
+ return {ok:true,sent,expired,failed,checked};
 }
+
 Deno.serve(async req=>{
  if(req.headers.get("origin")&&req.headers.get("origin")!==origin)return reply({error:"ORIGIN"},403);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});

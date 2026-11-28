@@ -39,8 +39,9 @@ self.addEventListener("push",event=>event.waitUntil((async()=>{
  let d={};try{d=event.data?.json()||{}}catch{}
  let title="La Última Ronda",body="Tienes novedades en el juego.",section="missions",tag="ronda-daily";
  if(d.kind==="update"&&typeof d.version==="string"&&/^\d+(\.\d+){1,3}$/.test(d.version)){
-  title+=" · Nueva actualización";body="Ya está disponible la versión "+d.version+"."+(d.daily?" También se han renovado las misiones y ofertas.":"");section="update";tag="ronda-release";
- }else if(d.kind==="daily"){body="Han llegado nuevas misiones y ofertas del día.";section="shop"}
+  title+=" · Nueva actualización";body="Ya está disponible la versión "+d.version+"."+(d.daily?" También se han renovado las misiones y ofertas.":"")+(Number.isInteger(d.rewardCount)&&d.rewardCount>0?" Tienes recompensas pendientes.":"");section="update";tag="ronda-release";
+ }else if(d.kind==="reward"){title+=" · Recompensas por recoger";body="Tienes misiones completadas con recompensas pendientes."+(d.daily?" También se han renovado las ofertas y misiones diarias.":"");section="missions";tag="ronda-reward"}
+ else if(d.kind==="daily"){body="Han llegado nuevas misiones y ofertas del día.";section="shop"}
  else if(d.kind==="test"){title+=" · Prueba";body="¡Las notificaciones push están funcionando en este dispositivo!";section="update";tag="ronda-push-test"}
  await self.registration.showNotification(title,{body,icon:new URL("./icons/icon-192.png",root).href,tag,data:{section}});
 })()));

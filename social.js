@@ -279,7 +279,7 @@ function paintPush(){
  b.setAttribute("aria-pressed",String(enabled));b.textContent=enabled?"Desactivar avisos con la app cerrada":"Activar avisos con la app cerrada";
  b.disabled=!supported||pushWork||!identity()||!pushReg||(!enabled&&!pushKey)||Notification.permission==="denied";
  test.disabled=!enabled||pushWork;
- info.textContent=pushMessage||(!supported?"Tu navegador no admite Web Push. En iPhone, instala el juego en la pantalla de inicio.":!identity()?"Inicia sesión con tu perfil para activar avisos en este dispositivo.":Notification.permission==="denied"?"Permiso bloqueado: revisa los ajustes del navegador.":enabled?"Avisos activos en este dispositivo, incluso con la app cerrada (según el sistema).":!pushReg||!pushKey?"Preparando el servicio de avisos…":"Recibe nuevas versiones y la renovación diaria, incluso con la app cerrada.");
+ info.textContent=pushMessage||(!supported?"Tu navegador no admite Web Push. En iPhone, instala el juego en la pantalla de inicio.":!identity()?"Inicia sesión con tu perfil para activar avisos en este dispositivo.":Notification.permission==="denied"?"Permiso bloqueado: revisa los ajustes del navegador.":enabled?"Avisos activos en este dispositivo, incluso con la app cerrada (según el sistema).":!pushReg||!pushKey?"Preparando el servicio de avisos…":"Recibe nuevas versiones, renovación diaria y recompensas pendientes, incluso con la app cerrada.");
 }
 async function refreshPush(){
  if(pushCheck||pushWork||!pushSupported()){paintPush();return}pushCheck=true;
@@ -349,7 +349,7 @@ function refreshDailyNotices(){
  notice.classList.toggle("hidden",!claims.length&&!fresh);
  $("dailyNoticeTitle").textContent=claims.length?"Recompensas por recoger":"Novedades de hoy";
  $("dailyNoticeDetail").textContent=claims.length?claims.length+" misiones completadas":fresh?"Nuevas ofertas y misiones diarias":"";
- if(!valid||!nativeNoticesEnabled()||!d.day_key||!("serviceWorker" in navigator)||pushEnabled()&&!claims.length)return;
+ if(!valid||!nativeNoticesEnabled()||!d.day_key||!("serviceWorker" in navigator)||pushEnabled())return;
  const signature=d.day_key+"|"+claims.map(m=>m.id).sort().join(",");
  const key=dailyKey("notified");
  if(storageGet(key)===signature)return;

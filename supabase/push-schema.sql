@@ -33,3 +33,20 @@ select net.http_post(
  timeout_milliseconds:=55000
 );
 $job$);
+
+-- Only review claims when a day rolls over, a release changes, or a match finishes.
+alter table public.ronda_push_devices add column if not exists reward_checked_at timestamptz not null default '1970-01-01T00:00:00Z';
+alter table public.ronda_push_devices add column if not exists notified_claims text[] not null default '{}';
+create or replace function public.ronda_push_due_devices(p_day text,p_build text,p_cutoff timestamptz)
+returns setof public.ronda_push_devices
+language sql stable security invoker set search_path='' as $$
+ select d.* from public.ronda_push_devices d
+ where d.next_attempt<=p_cutoff and (
+  d.last_day<>p_day or (p_build is not null and d.last_build<>p_build)
+  or d.reward_checked_at < date_trunc('day',p_cutoff at time zone 'UTC') at time zone 'UTC'
+  or exists(select 1 from public.ronda_match_results r where r.user_id=d.user_id and r.human_count>=2 and r.finished_at>d.reward_checked_at)
+ )
+ order by d.next_attempt asc limit 40
+$$;
+revoke execute on function public.ronda_push_due_devices(text,text,timestamptz) from public,anon,authenticated;
+grant execute on function public.ronda_push_due_devices(text,text,timestamptz) to service_role;
