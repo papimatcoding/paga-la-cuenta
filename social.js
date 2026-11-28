@@ -161,7 +161,7 @@ if("serviceWorker" in navigator&&window.isSecureContext){
  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!seenController){seenController=true;if(!updatePending)return}controllerChanged=true;applyUpdate()});
  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;if(reg.waiting){updatePending=true;applyUpdate()}reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
  const check=()=>{if(!document.hidden){registration?.update().catch(()=>{});applyUpdate()}};
- document.addEventListener("visibilitychange",check);window.addEventListener("online",check);setInterval(check,60000);setInterval(applyUpdate,1000);
+ document.addEventListener("visibilitychange",check);window.addEventListener("online",check);setInterval(check,30000);setInterval(applyUpdate,1000);
 }
 $("releaseClose").onclick=()=>$("releaseDialog").close();
 if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Actualizado · versión "+APP_VERSION);setTimeout(()=>{if(!updatePending&&!controllerChanged)updateNotice("")},5500)}
