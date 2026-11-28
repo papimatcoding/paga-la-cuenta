@@ -76,24 +76,27 @@ function recordAction(g,i,a,auto=false){
  if(card?.t==="quemado")detail="Bloquea "+labels[card.cat]+" · resta "+euros(Math.abs(card.v*(a.premium?2:1)));
  if(card?.t==="vino")detail="Sake añadido · "+g.table.filter(c=>c.t==="vino").length+" botellas";
  g.event={rev:g.rev,kind,auto,actorIndex:i,dealt:(newRound||a.type==="redraw")?g.deal.slice():null,premium:!!a.premium,actor:g.players[i].name,bot:!!g.players[i].bot,card,detail,amount:paid.length?paid.reduce((n,p)=>n+p.amount,0):kind==="bill"?after:kind==="card"?Math.round((after-before.total)*100)/100:null,paid,newRound,round:g.round};
- if(paid.length){g.reactions=[];let bots=g.players.map((p,j)=>({p,j})).filter(x=>x.p.bot);if(bots.length&&Math.random()<.75){let b=bots[Math.floor(Math.random()*bots.length)];g.reactions.push({i:b.j,code:paid.some(x=>x.index===b.j)?"ouch":"laugh",round:g.lastSettlement.round})}}
+ if(paid.length){g.reactions=[];let bots=g.players.map((p,j)=>({p,j})).filter(x=>x.p.bot);if(bots.length&&Math.random()<.75){let b=bots.find(x=>x.p.personality==="Trol"&&!paid.some(y=>y.index===x.j))||bots[Math.floor(Math.random()*bots.length)];g.reactions.push({i:b.j,code:paid.some(x=>x.index===b.j)?"ouch":b.p.personality==="Cauto"?"clap":b.p.personality==="Caótico"?"devil":"laugh",round:g.lastSettlement.round})}}
 }
 function transition(original,u,cmd,now=Date.now()){
  if(!cmd||!Number.isInteger(cmd.version)||cmd.version!==original.version)fail("STALE_ROOM");
  if(original.closed)fail("ROOM_CLOSED");if(typeof u!=="string"||!u)fail("AUTH_REQUIRED");
- const r=JSON.parse(JSON.stringify(original));let g=r.game;
+ const r=JSON.parse(JSON.stringify(original));let g=r.game;if(g&&g.phase!=="end"&&!Number.isFinite(r.turnDue)){clock(r,now)}
  if(cmd.type==="join"){if(r.members.some(p=>!p.bot&&p.userId===u&&!p.left))return r;if(g||r.members.length>=8)fail("ROOM_UNAVAILABLE");r.members.push({userId:u,name:cleanName(cmd.name),bot:false})}
  else{let i=member(r,u);switch(cmd.type){
- case "addbot":requireHost(r,u);if(g||r.members.length>=8)fail("ROOM_UNAVAILABLE");r.members.push({userId:null,name:"Bot "+(r.members.filter(p=>p.bot).length+1),bot:true});break;
+ case "addbot":requireHost(r,u);if(g||r.members.length>=8)fail("ROOM_UNAVAILABLE");{let n=1;while(r.members.some(p=>p.name==="Bot "+n))n++;r.members.push({userId:null,name:"Bot "+n,bot:true})}break;
+ case "removebot":requireHost(r,u);if(g||!Number.isInteger(cmd.index)||!r.members[cmd.index]?.bot)fail("ROOM_UNAVAILABLE");r.members.splice(cmd.index,1);break;
+ case "configure":requireHost(r,u);if(g)fail("GAME_ACTIVE");if([20,30,45,60].includes(cmd.turnSeconds))r.turnSeconds=cmd.turnSeconds;if([900,2200,4000].includes(cmd.botSpeed))r.botSpeed=cmd.botSpeed;break;
  case "start":requireHost(r,u);if(g||r.members.length<3)fail("NEED_PLAYERS");r.game=E.create(r.members.map(({name,bot})=>({name,bot})));clock(r,now);break;
- case "action":{if(!g||g.phase==="end"||cmd.gameId!==g.gameId||cmd.rev!==g.rev)fail("STALE_GAME");let phase=g.phase,round=g.round;if(Number.isFinite(r.turnDue)&&now>=r.turnDue&&(phase!=="play"||!g.players[g.turn].bot))fail("TIME_EXPIRED");recordAction(g,i,cmd.action);clock(r,now,keepClock(g,phase,round,cmd.action));break}
+ case "action":{if(!g||g.phase==="end"||cmd.gameId!==g.gameId||cmd.rev!==g.rev)fail("STALE_GAME");let phase=g.phase,round=g.round;if(Number.isFinite(r.turnDue)&&now>=r.turnDue)fail("TIME_EXPIRED");recordAction(g,i,cmd.action);clock(r,now,keepClock(g,phase,round,cmd.action));break}
  case "tick":{if(!g||!Number.isFinite(r.botDue)||now<r.botDue||cmd.gameId!==g.gameId||cmd.rev!==g.rev)fail("BOT_NOT_DUE");let j=nextBot(g),auto=j<0;if(auto){if(!Number.isFinite(r.turnDue)||now<r.turnDue)fail("BOT_NOT_DUE");j=timeoutPlayer(g)}if(j<0)fail("BOT_NOT_DUE");let phase=g.phase,round=g.round,action=auto?E.timeoutAction(g,j):E.bot(g,j);recordAction(g,j,action,auto);clock(r,now,keepClock(g,phase,round,action));break}
  case "reaction":{if(!g||cmd.gameId!==g.gameId||!g.lastSettlement||g.round>g.lastSettlement.round+1||(g.phase==="bill"&&g.lastSettlement.round!==g.round)||cmd.round!==g.lastSettlement.round||!["laugh","ouch","clap","devil","gg"].includes(cmd.code))fail("INVALID_REACTION");let list=g.reactions||(g.reactions=[]);if(list.some(x=>x.i===i&&x.round===cmd.round))fail("REACTION_ALREADY_SENT");list.push({i,code:cmd.code,round:cmd.round});break}
  case "rematch":requireHost(r,u);if(!g||g.phase!=="end")fail("GAME_ACTIVE");r.members=r.members.filter(p=>!p.left);if(r.members.length<3)fail("NEED_PLAYERS");r.game=E.create(r.members.map(({name,bot})=>({name,bot})));clock(r,now);break;
  case "leave":if(g&&g.phase!=="end")fail("GAME_ACTIVE");if(i===0)r.closed=true;else if(g)r.members[i].left=true;else r.members.splice(i,1);break;
+ case "close":requireHost(r,u);r.closed=true;r.botDue=r.turnDue=null;break;
  default:fail("UNKNOWN_COMMAND")}}
  r.version++;r.updatedAt=now;return r;
 }
-function snapshot(r,u){let i=member(r,u);return {code:r.code,version:r.version,me:i,host:r.host===u,closed:r.closed,botDue:r.botDue,turnDue:r.turnDue??null,turnSeconds:r.turnSeconds||30,botSpeed:r.botSpeed||2200,serverNow:Date.now(),roster:r.members.map(({name,bot,left})=>({name,bot,online:!left})),game:r.game?E.view(r.game,i):null}}
+function snapshot(r,u){let i=member(r,u);return {protocol:3,code:r.code,version:r.version,me:i,host:r.host===u,closed:r.closed,botDue:r.botDue,turnDue:r.turnDue??null,turnSeconds:r.turnSeconds||30,botSpeed:r.botSpeed||2200,serverNow:Date.now(),roster:r.members.map(({name,bot,left})=>({name,bot,online:!left})),game:r.game?E.view(r.game,i):null}}
 
 export {createRoom,transition,snapshot};
