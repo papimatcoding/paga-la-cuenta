@@ -69,8 +69,7 @@ Deno.serve(async req=>{
    // Do not generate keys for unauthenticated callers; verify private scheduler token first.
    const c=(await db("ronda_push_config?id=eq.true&select=*"))[0];
    if(!c||!req.headers.get("x-ronda-cron")||req.headers.get("x-ronda-cron")!==c.cron_token)return reply({error:"AUTH"},401);
-   if(!c.public_key)return reply({ok:true,sent:0});
-   return reply(await sweep(c));
+   return reply(await sweep(c.public_key?c:await config()));
   }
   const uid=await user(req);if(!uid)return reply({error:"AUTH"},401);
   if(b.action==="key")return reply({publicKey:(await config()).public_key});
@@ -91,9 +90,9 @@ Deno.serve(async req=>{
   }
   if(b.action==="test"){
    const d=(await db(own+"&select=*"))[0];if(!d)return reply({error:"NOT_SUBSCRIBED"},404);
-   // One test per minute per device (updated_at also tracks delivery).
-   if(Date.now()-Date.parse(d.updated_at)<60000)return reply({error:"WAIT"},429);
-   await db(own,"PATCH",{updated_at:now()});
+   // Atomically reserve a test slot; concurrent requests cannot bypass the rate limit.
+   const reserved=await db(own+"&last_test_at=lte."+enc(new Date(Date.now()-60000).toISOString()),"PATCH",{last_test_at:now()},"return=representation");
+   if(!reserved?.length)return reply({error:"WAIT"},429);
    try{await send(await config(),d,{kind:"test"});return reply({ok:true})}
    catch(e:any){if([404,410].includes(e?.statusCode))await db(own,"DELETE");return reply({error:"DELIVERY"},502)}
   }
