@@ -6,11 +6,16 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
-import os
+import os, subprocess, sys
+from tempfile import TemporaryDirectory
+from functools import partial
 
 out = Path("test-results")
 out.mkdir(exist_ok=True)
-server = ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler)
+built = TemporaryDirectory()
+subprocess.run([sys.executable,"tools/build_release.py",built.name],check=True)
+subprocess.run([sys.executable,"tools/build_icons.py",built.name],check=True)
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler,directory=built.name))
 Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/index.html"
 
@@ -32,10 +37,12 @@ def check_layout(page, tag):
     assert measurements["hand"][0] >= -2, measurements
     assert measurements["hand"][1] <= measurements["viewport"][0] + 3, measurements
     assert measurements["hand"][2] <= measurements["viewport"][1] + 3, measurements
+    assert page.evaluate("""() => {let boxes=[...document.querySelectorAll("#board .pile")].map(x=>x.getBoundingClientRect());return boxes.length===4 && Math.max(...boxes.map(x=>x.height))-Math.min(...boxes.map(x=>x.height))<=2 && Math.max(...boxes.map(x=>x.top))-Math.min(...boxes.map(x=>x.top))<=2}"""), "Uneven category grid"
+    assert page.evaluate("""() => {let boxes=[...document.querySelectorAll("#hand .card")].map(x=>x.getBoundingClientRect());return Math.max(...boxes.map(x=>x.height))-Math.min(...boxes.map(x=>x.height))<=2}"""), "Uneven hand card heights"
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True)
-    for width,height in [(390,844),(360,640),(844,390),(1366,768)]:
+    for width,height in [(390,844),(360,640),(393,873),(873,393),(844,390),(1366,768)]:
         context = browser.new_context(viewport={"width":width,"height":height},is_mobile=width<500,has_touch=width<900,reduced_motion="reduce")
         page = context.new_page()
         errors = []
@@ -88,3 +95,4 @@ with sync_playwright() as pw:
         context.close()
     browser.close()
 server.shutdown()
+built.cleanup()
