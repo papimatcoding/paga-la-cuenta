@@ -33,6 +33,7 @@ jobs:
 
   browser-qa:
     name: Browser QA (desktop and mobile)
+    needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -43,6 +44,9 @@ jobs:
       - run: python -m pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser_smoke.py
+      - name: Live two-client lobby check
+        if: always()
+        run: python tests/online_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
