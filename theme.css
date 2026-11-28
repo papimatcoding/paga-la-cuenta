@@ -149,3 +149,158 @@ body:has(#waiting:not(.hidden)) #lobby .match-setup{display:none}
 #friendsList .social-person-actions button:not(.alt){background:#e5c38b;color:#1b332a}
 #invitesList .social-person{background:#2b4335;border:1px solid #8b8b63;border-radius:7px;padding:9px}
 @media(max-width:899px){#waiting .room-heading #roomCode{font-size:26px}.room-invite-actions #inviteFriends{min-height:44px}.room-invite-actions button{font-size:11px}.room-play-actions button{min-height:42px}.friend-room-banner{padding:8px}.friend-room-banner button{font-size:11px}}
+
+/* 7.2 — one layout contract for the live table and its controls. */
+:root{--hud-gap:8px;--hud-border:#667b63;--hud-ink:#22372b;--hud-gold:#e5c38b;--hud-paper:#f0e2c3}
+body:has(#game:not(.hidden)) header{flex-shrink:0;gap:8px}
+#game{min-width:0;width:100%;isolation:isolate}
+#game .turnline{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) 64px;align-items:center;gap:8px;min-height:32px;padding:4px 8px}
+#game .turn-now,#game .turn-next{max-width:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+#game .turn-now{font-size:12px;letter-spacing:.045em}
+#game .turn-next{text-align:right;font-size:11px}
+#game .turn-timer{width:100%;min-width:0;height:24px;line-height:1;display:grid;place-items:center;align-self:center}
+#game .players{min-width:0;gap:var(--hud-gap);padding:3px 1px 5px;align-items:stretch}
+#game .person{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:7px;min-width:0;padding:7px!important;border:1px solid #536e58;border-radius:7px}
+#game .person.active{border:1px solid #ebc987;box-shadow:inset 0 0 0 1px #ebc987;padding:7px!important}
+#game .person>div{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "bank bank" "meta count" "wallet wallet";gap:3px 4px;align-items:center;min-width:0}
+#game .person .avatar{width:30px;height:30px;display:grid;place-items:center;align-self:center;font-size:13px;margin:0}
+#game .person .person-name{grid-area:name;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:1.15}
+#game .person .bankline{grid-area:bank;display:block;margin:0;padding:0;line-height:1.1;overflow:visible}
+#game .person .bankline strong{font-size:18px;line-height:1.1;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#game .seat-meta{grid-area:meta;min-width:0;display:block;line-height:1}
+#game .seat-meta .turn-tag{display:block;font-size:8px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#game .person .seat-cards{grid-area:count;font-size:9px;white-space:nowrap;line-height:1.1}
+#game .person .walletbar{grid-area:wallet;width:100%;height:3px;margin:1px 0 0}
+#game .person.last-actor:after{top:-3px;right:4px;line-height:1;padding:2px 3px;font-size:7px}
+#game .tablefelt{min-width:0;min-height:0;gap:var(--hud-gap)}
+#game .tabletopline{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
+#game .tabletopline>div:first-child{min-width:0;display:grid;gap:3px;align-content:center}
+#game .tabletopline h2{line-height:1.12;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#game .table-tools{display:flex;align-items:center;gap:8px;min-width:0}
+#game .deckpair{display:flex;align-items:center;gap:8px}
+#game .deck-unit{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px;text-align:left;min-width:0}
+#game .deck-unit span{display:grid;gap:2px;white-space:nowrap;line-height:1.1}
+#game .deck-unit b{font-variant-numeric:tabular-nums;line-height:1}
+#game .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--hud-gap);align-items:stretch;min-width:0;min-height:0}
+#game .pile{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;gap:3px;align-items:center;justify-items:stretch;text-align:center;min-width:0;min-height:0;padding:7px}
+#game .pile-head{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;align-items:center;text-align:left;min-width:0;padding-bottom:3px}
+#game .pile .category-label{min-width:0;display:flex;align-items:center;gap:3px;white-space:nowrap;overflow:hidden;letter-spacing:0}
+#game .pile .category-text{overflow:hidden;text-overflow:ellipsis}
+#game .pile .pile-count{display:grid;place-items:center;min-width:16px;min-height:16px;margin:0;line-height:1}
+#game .pile .stack{display:grid;place-items:center;min-width:0;min-height:0;width:100%;padding:3px 5px 5px;overflow:hidden}
+#game .pile .mini-card{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;justify-items:center;align-items:center;text-align:center;gap:2px;width:min(100%,115px);height:100%;max-height:142px;min-height:0;padding:4px;box-shadow:2px 3px 0 #122a22;overflow:hidden}
+#game .pile .mini-card svg{display:block;width:100%;height:100%;min-height:0;max-height:100%;overflow:hidden}
+#game .pile .mini-card strong,#game .pile .mini-card b,#game .served-by{width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;line-height:1.1}
+#game .pile .ghost{display:grid;place-items:center;min-height:0;width:80%;max-width:112px;margin:0}
+#game .pile .ghost svg{width:80%;height:80%;max-height:100%;margin:auto}
+#game .pile .big{margin:0;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums}
+#game .pile>small,#game .pile .sum{margin:0;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+#game .receipt{min-width:0;gap:7px;align-content:start}
+#game .receipt .bill{line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+#game .receipt .breakdown>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:6px}
+#game .receipt .breakdown b{text-align:right;white-space:nowrap}
+#game .receipt .payer{line-height:1.3}
+#game #handPanel{min-width:0;display:flex;flex-direction:column;gap:5px;padding:7px 9px;border-radius:7px}
+#game .controlbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;min-width:0}
+#game .controlbar>div:first-child{min-width:0}
+#game .controlbar .status{margin:0;min-height:0;line-height:1.2}
+#game .actions{max-width:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px}
+#game .actions button{min-height:36px;font-size:12px;padding:6px 10px;line-height:1.2}
+#game .handtitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:2px 0;min-height:0}
+#game .handtitle small{font-variant-numeric:tabular-nums;white-space:nowrap}
+#game .hand{display:flex!important;flex-wrap:nowrap;justify-content:flex-start;align-items:stretch;gap:6px;overflow-x:auto;overflow-y:hidden;min-width:0;min-height:0;margin:0;padding:6px 3px 5px;scrollbar-width:thin;overscroll-behavior-x:contain}
+#game .hand.few-cards{justify-content:safe center}
+#game .hand .card{display:grid;grid-template-rows:12px 19px minmax(0,1fr) 27px;align-items:center;justify-items:stretch;flex:0 0 clamp(80px,11vw,122px);width:clamp(80px,11vw,122px);height:clamp(98px,17dvh,148px);min-height:0;max-height:none;min-width:0;gap:2px;padding:5px;border-radius:6px;transform:none;position:relative;text-align:center}
+#game .hand .card.selected,#game .hand .card:focus-visible{transform:translateY(-3px)}
+#game .hand .card-category{display:flex;justify-content:center;align-items:center;gap:3px;min-width:0;font-size:8px;line-height:1;white-space:nowrap;overflow:hidden}
+#game .hand .cardtop{display:grid;grid-template-columns:minmax(0,1fr) 17px;gap:3px;align-items:center;padding:0}
+#game .hand .price{justify-self:start;line-height:1;font-size:16px}
+#game .hand .card-state{justify-self:end;width:17px;height:17px;min-width:0;line-height:1;font-size:10px}
+#game .hand .cardart{display:grid;place-items:center;min-height:0;min-width:0;align-self:stretch}
+#game .hand .cardart svg{width:100%;height:100%;max-height:100%;min-height:0;display:block}
+#game .hand .cardname{display:flex;align-items:center;justify-content:center;min-height:0;height:100%;max-height:none;overflow:hidden;font-size:clamp(10px,1vw,13px);line-height:1.1;overflow-wrap:anywhere;text-align:center}
+#game .inspect{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 8px;min-width:0;min-height:40px}
+#game .inspect .inscopy{min-width:0;display:grid;gap:2px}
+#game .inspect .inscopy b{font-size:12px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#game .inspect #inspectText{font-size:11px;line-height:1.25;max-height:2.5em;overflow:auto}
+#game .inspect #opts{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%;min-width:0}
+#game .inspect #opts:empty{display:none}
+#game .inspect #opts button,#game .inspect #opts select{min-height:37px;font-size:12px;padding:6px 9px}
+#game .inspect #opts button{background:#e5c38b;color:#1b332a;white-space:nowrap}
+#game .inspect #opts select{max-width:160px;min-width:0}
+#game .inspect:has(#opts:empty){grid-template-columns:minmax(0,1fr)}
+#inviteDialog{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid #bba06d;border-radius:12px;background:#1a3329;color:#f3e7cf;overflow:auto;box-shadow:0 12px 50px #08130f88}
+#inviteDialog::backdrop{background:#071711b8}
+.invite-sheet{display:grid;gap:12px;padding:18px;min-width:0}
+.invite-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;border-bottom:1px solid #61765e;padding-bottom:10px}
+.invite-sheet-head .eyebrow{font-size:10px;letter-spacing:.13em;color:#d0b782;font-weight:800}
+.invite-sheet-head h2{font:600 27px/1.1 Georgia,serif;color:#f3e7cf;margin:4px 0}
+.invite-sheet-head p{font-size:12px;color:#bcc9b4}
+#inviteClose{width:36px;height:36px;min-width:36px;padding:0;display:grid;place-items:center;font-size:22px;line-height:1}
+.invite-account-hint{font-size:13px;line-height:1.5;color:#d4deca}
+.invite-friend-section{display:grid;gap:9px;min-width:0}
+#inviteFilter{width:100%;min-height:43px;font-size:16px}
+.invite-friend-list{display:grid;max-height:min(40dvh,300px);overflow:auto;overscroll-behavior:contain}
+.invite-friend-list .social-person{min-width:0;padding:8px 0}
+.invite-friend-list .social-person-actions button{min-width:72px;min-height:38px;padding:7px;font-size:12px}
+#inviteFeedback{font-size:12px;line-height:1.35;color:#f3dfb2}
+#inviteFeedback:empty{display:none}
+.invite-sheet-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:10px;border-top:1px solid #61765e}
+.invite-sheet-footer button{font-size:12px;min-height:44px;padding:8px 6px}
+#appNav .nav-tab{align-content:center;justify-items:center;min-height:51px;line-height:1.15}
+#appNav .nav-symbol{flex:none}
+@media(min-width:900px){#game .players{display:grid;grid-template-columns:repeat(var(--seats,3),minmax(0,1fr))}#game .hand .card{flex-basis:min(122px,calc((100% - (var(--cards,5) - 1)*6px)/var(--cards,5)));width:auto}#game .hand{justify-content:safe center}}
+@media(max-width:899px){
+ :root{--hud-gap:4px}
+ body:has(#game:not(.hidden)) main{padding:5px}
+ #game .turnline{grid-template-columns:minmax(0,1fr) minmax(0,.65fr) 49px;gap:4px;padding:3px 5px;min-height:27px}
+ #game .turn-now{font-size:11px}#game .turn-next{font-size:9px}#game .turn-timer{height:21px;font-size:11px}
+ #game .players{gap:4px;min-height:0;padding:3px 1px}
+ #game .person{flex:1 0 104px;max-width:180px;grid-template-columns:20px minmax(0,1fr);gap:4px;padding:4px!important}
+ #game .person.active{padding:4px!important}
+ #game .person>div{gap:2px 3px}
+ #game .person .avatar{width:20px;height:20px;font-size:10px}
+ #game .person .person-name{font-size:10px}#game .person .bankline strong{font-size:14px}
+ #game .seat-meta .turn-tag,#game .person .seat-cards{font-size:7px}
+ #game .person .walletbar{height:2px;margin:0}
+ #game .person.last-actor:after{font-size:6px}
+ #game .tablefelt{gap:4px;padding:5px}
+ #game .tabletopline{gap:4px}#game .tabletopline>div:first-child{gap:1px}#game .tabletopline h2{font-size:15px}
+ #game .table-tools,#game .deckpair{gap:5px}#game .deck-unit{gap:3px}#game .deck-unit span{font-size:8px;gap:1px}
+ #game .board{gap:4px}
+ #game .pile{grid-template-rows:auto minmax(0,1fr) auto auto;gap:2px;padding:3px}
+ #game .pile .stack{height:clamp(45px,9dvh,78px);padding:2px 3px 3px}
+ #game .pile .mini-card{width:100%;height:100%;min-height:0;padding:2px;gap:0}
+ #game .pile .mini-card strong{font-size:10px}#game .pile .mini-card b{font-size:8px;max-height:none}
+ #game .pile .pile-head{padding-bottom:1px;gap:1px}#game .pile .category-label{font-size:8px;gap:2px}
+ #game .pile .pile-count{min-width:12px;min-height:12px;font-size:8px}#game .pile .big{font-size:14px}
+ #game .pile>small{font-size:8px}#game .pile .sum{display:none}
+ #game .receipt{grid-template-columns:minmax(0,1fr) auto auto;gap:3px 7px;align-items:center;padding:6px 7px}
+ #game .receipt>small{font-size:9px;white-space:nowrap}#game .receipt .bill{text-align:right;font-size:23px}
+ #game .receipt .payer{grid-column:1/-1;font-size:10px;line-height:1.2}
+ #game #tableDetails{min-height:32px;padding:4px 7px}
+ #game #handPanel{gap:3px;padding:4px 5px}
+ #game .controlbar{gap:4px}#game .controlbar .status{font-size:11px}#game .actions{max-width:52vw}
+ #game .actions button{min-height:34px;padding:5px 7px;font-size:10px}
+ #game .hand{gap:4px;padding:6px 2px 4px}
+ #game .hand .card{flex-basis:clamp(52px,calc((100% - 16px)/5),83px);width:auto;height:clamp(78px,13.2dvh,110px);grid-template-rows:9px 15px minmax(0,1fr) 19px;gap:1px;padding:3px}
+ #game .hand .card-category{font-size:7px;gap:2px}#game .hand .cardtop{grid-template-columns:minmax(0,1fr) 14px;gap:1px}
+ #game .hand .price{font-size:13px}#game .hand .card-state{width:14px;height:13px;font-size:9px}
+ #game .hand .cardname{font-size:9px;line-height:1.05}
+ #game .inspect{grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:4px;min-height:34px}
+ #game .inspect .inscopy b{font-size:11px}#game .inspect #inspectText{font-size:10px}
+ #game .inspect #opts{max-width:53vw;gap:3px}
+ #game .inspect #opts button,#game .inspect #opts select{min-height:34px;font-size:11px;padding:4px 6px}
+ #game .inspect #opts select{max-width:128px}
+ #game .inspect:has(#opts select){grid-template-columns:minmax(0,1fr)}
+ #game .inspect:has(#opts select) #opts{max-width:100%;justify-content:flex-end}
+ .invite-sheet{padding:13px}
+}
+@media(max-width:899px) and (orientation:landscape) and (max-height:540px){
+ #game .hand .card{flex-basis:58px;height:78px}
+ #game .pile .stack{height:48px}
+ #game #handPanel{max-height:100%;overflow-y:auto;overflow-x:hidden;align-self:start}
+ #game .actions,#game .inspect #opts{max-width:100%}
+ #game .controlbar,#game .inspect{grid-template-columns:minmax(0,1fr)}
+ #game .actions{justify-content:flex-start}
+}
