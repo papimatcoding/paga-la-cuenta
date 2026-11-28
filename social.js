@@ -4,7 +4,7 @@
 const $=id=>document.getElementById(id);
 const base=CLOUD_URL.split("/functions/")[0]+"/auth/v1";
 const storage="rondaAuth7";
-let session=null, data=null, refreshWork=null, busy=false, activeTab="profile", installEvent=null;
+let session=null, data=null, refreshWork=null, busy=false, activeTab="profile", installEvent=null, currentPage="play", requestedTab="profile";
 try{session=JSON.parse(localStorage.getItem(storage)||"null")}catch{}
 function save(s){session=s; if(s)localStorage.setItem(storage,JSON.stringify(s));else localStorage.removeItem(storage)}
 function tokenRecord(d){return {access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Number(d.expires_at)||Math.floor(Date.now()/1000)+(Number(d.expires_in)||3600),user_id:d.user?.id||session?.user_id||null}}
@@ -31,16 +31,16 @@ function render(){
  $("socialEntryName").textContent=ready?p.display_name:"Tu perfil";
  $("socialEntrySub").textContent=ready?"@"+p.handle+" · Nivel "+(1+Math.floor((data.stats?.xp||0)/250)):"Cuenta opcional · juega como invitado";
  $("socialEntryAvatar").replaceChildren(avatar(p?.avatar));
- $("socialCount").textContent=n+inv?String(n+inv):"";$("socialCount").classList.toggle("hidden",n+inv===0);
+ $("socialCount").textContent=n+inv?String(n+inv):"";$("socialCount").classList.toggle("hidden",n+inv===0);$("navSocialCount").textContent=String(n+inv);$("navSocialCount").classList.toggle("hidden",n+inv===0);
  $("socialAuth").classList.toggle("hidden",logged);
  $("socialBody").classList.toggle("hidden",!logged);
  $("socialLogout").classList.toggle("hidden",!logged);
- $("socialTabs").classList.toggle("hidden",!logged);
+ $("socialTabs").classList.add("hidden");
  $("profileRequired").classList.toggle("hidden",!logged||ready);
- if(!ready)activeTab="profile";
+ activeTab=ready&&["profile","friends","progress"].includes(currentPage)?currentPage:"profile";const gate=$("socialGate");gate.classList.toggle("hidden",ready||!["friends","progress"].includes(currentPage));gate.textContent=currentPage==="friends"?"Inicia sesión y crea tu perfil para añadir amigos y recibir invitaciones.":"Crea una cuenta para guardar tus logros y tu progreso.";
  for(let tab of ["profile","friends","progress"]){$("tab-"+tab).setAttribute("aria-selected",String(activeTab===tab));$("pane-"+tab).classList.toggle("hidden",activeTab!==tab)}
  if(p&&document.activeElement!==$("profileHandle")&&document.activeElement!==$("profileName")&&document.activeElement!==$("profileAvatar")){if(!$("profileForm").dataset.edited){$("profileHandle").value=p.handle;$("profileName").value=p.display_name;$("profileAvatar").value=p.avatar}}
- if(!p&&!$("profileForm").dataset.edited)$("profileName").value=$("name").value||"";
+ if(!p&&!$("profileForm").dataset.edited)$("profileName").value=$("name").value||"";renderAvatarPicker();
  if(ready&&!cloud&&!v&&!$("name").matches(":focus"))$("name").value=p.display_name;
  const friends=$("friendsList");friends.replaceChildren();
  for(const friend of data?.friends||[]){
@@ -52,7 +52,7 @@ function render(){
  }
  if(!friends.children.length)row(friends,"p","Todavía no tienes amigos. Busca su usuario exacto.","social-empty");
  let invites=$("invitesList");invites.replaceChildren();
- for(let inv of data?.invites||[]){let actions=showPerson(invites,{display_name:inv.sender,avatar:"sake"},"Te invita a la mesa "+inv.room);button(actions,"Entrar",async()=>{if(cloud||v){showMessage("Sal de tu partida actual antes de entrar a otra.");return}$("socialDialog").close();$("code").value=inv.room;await enterCloud("join",inv.room);if(cloud&&room===inv.room)await command({type:"dismiss",id:inv.id},false)},"");button(actions,"Ignorar",()=>command({type:"dismiss",id:inv.id}))}
+ for(let inv of data?.invites||[]){let actions=showPerson(invites,{display_name:inv.sender,avatar:"sake"},"Te invita a la mesa "+inv.room);button(actions,"Entrar",async()=>{if(cloud||v){showMessage("Sal de tu partida actual antes de entrar a otra.");return}showPage("play");$("code").value=inv.room;await enterCloud("join",inv.room);if(cloud&&room===inv.room)await command({type:"dismiss",id:inv.id},false)},"");button(actions,"Ignorar",()=>command({type:"dismiss",id:inv.id}))}
  if(!invites.children.length)row(invites,"p","No tienes invitaciones pendientes.","social-empty");
  let st=data?.stats||{games:0,wins:0,xp:0,tips:0,premiums:0,burns:0},level=1+Math.floor(st.xp/250);
  $("progressLevel").textContent="Nivel "+level;$("progressXp").textContent=st.xp+" XP · "+(st.xp%250)+"/250 para el siguiente";$("progressBar").value=st.xp%250;
@@ -63,10 +63,25 @@ function render(){
 }
 async function refresh(announce=true){if(!session||busy)return;try{let result=await request({type:"overview"});data=result;if(result.profile?.user_id&&!session.user_id){session.user_id=result.profile.user_id;save(session)}render();if(announce)showMessage("")}catch(e){if(announce)showMessage(errorText(e));render()}}
 async function command(c,announce=true){if(busy)return false;busy=true;try{let d=await request(c);if(c.type==="search"){let box=$("searchResult");box.replaceChildren();if(d.profile){let actions=showPerson(box,d.profile);button(actions,"Añadir",()=>command({type:"request",target:d.profile.user_id}),"")}else row(box,"p","No hemos encontrado ese usuario.","social-empty")}else{data=d;$("profileForm").dataset.edited="";render()}if(announce)showMessage(c.type==="invite"?"Invitación enviada.":c.type==="request"?"Solicitud enviada.":"");return true}catch(e){showMessage(errorText(e));return false}finally{busy=false}}
-function switchTab(tab){if(!identity()&&tab!=="profile"){showMessage("Completa tu perfil para acceder a amigos y progreso.");return}activeTab=tab;render()}
-function openSocial(){if(v&&v.phase!=="end"){err("Abre tu perfil al terminar la partida.");return}$("socialDialog").showModal();showMessage("");refresh()}
-$("socialEntry").onclick=openSocial;$("socialOpen").onclick=openSocial;$("socialClose").onclick=()=>$("socialDialog").close();
-for(let tab of ["profile","friends","progress"])$("tab-"+tab).onclick=()=>switchTab(tab);
+const pageTitles={profile:["Perfil","Tu identidad en La Última Ronda."],friends:["Amigos","Tu mesa empieza aquí."],progress:["Logros","Cada partida cuenta."]};
+function showPage(page){
+ if(!["play","cards","profile","friends","progress"].includes(page))page="play";
+ if(v&&!$("game").classList.contains("hidden"))return;
+ currentPage=page;const social=!!pageTitles[page];
+ $("lobby").classList.toggle("hidden",page!=="play");$("libraryScreen").classList.toggle("hidden",page!=="cards");$("socialDialog").classList.toggle("hidden",!social);
+ $("appNav").classList.remove("hidden");
+ for(const b of $("appNav").querySelectorAll("[data-page]")){if(b.dataset.page===page)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}
+ if(social){requestedTab=page;$("socialTitle").textContent=pageTitles[page][0];$("socialSubtitle").textContent=pageTitles[page][1];showMessage("");render();refresh(false)}
+ document.querySelector("main").scrollTop=0;window.scrollTo(0,0);
+}
+function showGame(){$("libraryScreen").classList.add("hidden");$("socialDialog").classList.add("hidden");$("appNav").classList.add("hidden");currentPage="play"}
+function openSocial(){showPage("profile")}
+window.RondaApp={showPage,showGame};
+for(const b of $("appNav").querySelectorAll("[data-page]"))b.onclick=()=>showPage(b.dataset.page);
+$("socialEntry").onclick=openSocial;$("socialOpen").onclick=openSocial;
+for(let tab of ["profile","friends","progress"])$("tab-"+tab).onclick=()=>showPage(tab);
+function renderAvatarPicker(){let root=$("profileAvatarPreview"),select=$("profileAvatar");if(!root.children.length){for(const opt of select.options){let b=document.createElement("button");b.type="button";b.className="avatar-choice";b.dataset.avatar=opt.value;b.setAttribute("aria-label",opt.textContent);b.append(avatar(opt.value));let label=document.createElement("small");label.textContent=opt.textContent;b.append(label);b.onclick=()=>{select.value=opt.value;$("profileForm").dataset.edited="1";renderAvatarPicker()};root.append(b)}}for(const b of root.children)b.setAttribute("aria-pressed",String(b.dataset.avatar===select.value))}
+$("profileAvatar").onchange=renderAvatarPicker;$("profileSettings").onclick=()=>$("feedbackSettings").click();$("profileInstall").onclick=()=>$("installButton").click();
 $("profileForm").oninput=()=>$("profileForm").dataset.edited="1";
 $("profileForm").onsubmit=e=>{e.preventDefault();command({type:"profile",handle:$("profileHandle").value,name:$("profileName").value,avatar:$("profileAvatar").value})};
 $("friendForm").onsubmit=e=>{e.preventDefault();command({type:"search",handle:$("friendHandle").value})};
@@ -77,9 +92,27 @@ $("passwordResetForm").onsubmit=async e=>{e.preventDefault();if(busy)return;busy
 async function recoverFromLink(){const fragment=new URLSearchParams(location.hash.slice(1));if(!fragment.has("access_token")||!fragment.has("refresh_token"))return;const t=fragment.get("access_token"),r=fragment.get("refresh_token"),type=fragment.get("type");history.replaceState(null,"",location.pathname+location.search);try{const u=await auth("/user",null,t,"GET");if(!u?.id)return;save({access_token:t,refresh_token:r,expires_at:Math.floor(Date.now()/1000)+(Number(fragment.get("expires_in"))||3600),user_id:u.id});data=null;render();openSocial();if(type==="recovery")$("passwordResetForm").classList.remove("hidden")}catch{showMessage("El enlace ha caducado. Inicia sesión de nuevo.")}}
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvent=e;$("installButton").textContent="Instalar el juego"});
 function installed(){return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}
-function updateInstall(){if(installed()){$("installButton").classList.add("hidden");$("installEntry").classList.add("hidden")}}
+function updateInstall(){if(installed()){$("installButton").classList.add("hidden");$("installEntry").classList.add("hidden");$("profileInstall").classList.add("hidden")}}
 $("installButton").onclick=async()=>{if(installEvent){try{await installEvent.prompt();await installEvent.userChoice}finally{installEvent=null}return}$("installDialog").showModal()};
 $("installClose").onclick=()=>$("installDialog").close();window.addEventListener("appinstalled",updateInstall);updateInstall();
-if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
-render();recoverFromLink().then(()=>refresh(false));setInterval(()=>{if(session&&!document.hidden&&!cloud&&!v)refresh(false);else if(session&&!document.hidden&&$("socialDialog").open)refresh(false)},45000);
+const APP_VERSION="7.1.0";let registration=null,updatePending=false,controllerChanged=false,applying=false;const hadController=!!navigator.serviceWorker?.controller;
+function safeToReload(){return !cloud&&!v&&!busy&&!document.querySelector("dialog[open]")&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)&&!$("profileForm").dataset.edited}
+function updateNotice(text){$("updateStatus").textContent=text;$("updateStatus").classList.toggle("hidden",!text)}
+function applyUpdate(){
+ if(!updatePending&&!controllerChanged)return;
+ if(!safeToReload()){updateNotice("Actualización lista · se aplicará al volver al menú.");return}
+ if(controllerChanged){if(applying)return;applying=true;sessionStorage.setItem("rondaUpdated","1");location.reload();return}
+ if(registration?.waiting){updateNotice("Actualizando el juego…");registration.waiting.postMessage({type:"ACTIVATE_UPDATE"})}
+}
+function watchWorker(worker){if(!worker)return;worker.addEventListener("statechange",()=>{if(worker.state==="installed"&&navigator.serviceWorker.controller){updatePending=true;applyUpdate()}})}
+if("serviceWorker" in navigator&&window.isSecureContext){
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadController&&!updatePending)return;controllerChanged=true;applyUpdate()});
+ navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;if(reg.waiting){updatePending=true;applyUpdate()}reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
+ const check=()=>{if(!document.hidden){registration?.update().catch(()=>{});applyUpdate()}};
+ document.addEventListener("visibilitychange",check);window.addEventListener("online",check);setInterval(check,60000);setInterval(applyUpdate,1000);
+}
+$("releaseClose").onclick=()=>$("releaseDialog").close();
+if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Actualizado · 7.1 App Experience");setTimeout(()=>{if(!updatePending&&!controllerChanged)updateNotice("")},5500)}
+localStorage.setItem("rondaAppVersion",APP_VERSION);
+render();recoverFromLink().then(()=>refresh(false));setInterval(()=>{if(session&&!document.hidden&&(!cloud&&!v||!$("socialDialog").classList.contains("hidden")))refresh(false)},45000);
 })();
