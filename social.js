@@ -4,7 +4,7 @@
 const $=id=>document.getElementById(id);
 const base=CLOUD_URL.split("/functions/")[0]+"/auth/v1";
 const storage="rondaAuth7";
-let session=null, data=null, refreshWork=null, busy=false, activeTab="profile", installEvent=null, currentPage="play", requestedTab="profile", overviewBusy=false, socialRevision=0, inviteFlow=false;const sentInvites=new Map();let progressData=null,progressUser=null,progressBusy=false,progressPage="summary",rankMode="weekly",progressLoadedAt=0;
+let session=null, data=null, refreshWork=null, busy=false, activeTab="profile", installEvent=null, currentPage="play", requestedTab="profile", overviewBusy=false, socialRevision=0, inviteFlow=false;const sentInvites=new Map();let progressData=null,progressUser=null,progressBusy=false,progressPage="route",rankMode="weekly",progressLoadedAt=0;
 try{session=JSON.parse(localStorage.getItem(storage)||"null")}catch{}
 function save(s){session=s; if(s)localStorage.setItem(storage,JSON.stringify(s));else localStorage.removeItem(storage)}
 function tokenRecord(d){return {access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Number(d.expires_at)||Math.floor(Date.now()/1000)+(Number(d.expires_in)||3600),user_id:d.user?.id||session?.user_id||null}}
@@ -32,12 +32,12 @@ function render(){
  $("socialEntrySub").textContent=ready?"@"+p.handle+" · Nivel "+(1+Math.floor((data.stats?.xp||0)/250)):"Cuenta opcional · juega como invitado";
  $("socialEntryAvatar").replaceChildren(avatar(p?.avatar));
  $("socialCount").textContent=n+inv?String(n+inv):"";$("socialCount").classList.toggle("hidden",n+inv===0);$("navSocialCount").textContent=String(n+inv);$("navSocialCount").classList.toggle("hidden",n+inv===0);
- $("socialAuth").classList.toggle("hidden",logged);
+ $("socialAuth").classList.toggle("hidden",logged||currentPage==="progress");
  $("socialBody").classList.toggle("hidden",!logged);
  $("socialLogout").classList.toggle("hidden",!logged);
  $("socialTabs").classList.add("hidden");
  $("profileRequired").classList.toggle("hidden",!logged||ready);
- activeTab=ready&&["profile","friends","progress"].includes(currentPage)?currentPage:"profile";$("profileExtras").classList.toggle("hidden",currentPage!=="profile");const gate=$("socialGate");gate.classList.toggle("hidden",ready||!["friends","progress"].includes(currentPage));gate.textContent=currentPage==="friends"?"Inicia sesión y crea tu perfil para añadir amigos y recibir invitaciones.":"Crea una cuenta para guardar tus logros y tu progreso.";
+ activeTab=currentPage==="progress"?"progress":ready&&["profile","friends"].includes(currentPage)?currentPage:"profile";$("profileExtras").classList.toggle("hidden",currentPage!=="profile");const gate=$("socialGate");gate.classList.toggle("hidden",ready||currentPage!=="friends");gate.textContent=currentPage==="friends"?"Inicia sesión y crea tu perfil para añadir amigos y recibir invitaciones.":"Crea una cuenta para guardar tus logros y tu progreso.";
  for(let tab of ["profile","friends","progress"]){$("tab-"+tab).setAttribute("aria-selected",String(activeTab===tab));$("pane-"+tab).classList.toggle("hidden",activeTab!==tab)}
  if(p&&document.activeElement!==$("profileHandle")&&document.activeElement!==$("profileName")&&document.activeElement!==$("profileAvatar")){if(!$("profileForm").dataset.edited){$("profileHandle").value=p.handle;$("profileName").value=p.display_name;$("profileAvatar").value=p.avatar}}
  if(!p&&!$("profileForm").dataset.edited)$("profileName").value=$("name").value||"";renderAvatarPicker();
@@ -149,12 +149,12 @@ $("installClose").onclick=()=>$("installDialog").close();window.addEventListener
 
 const rarityNames=["Básico","Común","Raro","Épico","Legendario","Extraordinario"],rarityMarks=["○","□","◇","⬡","♜","✦"];
 const kindNames={frame:"Marco",back:"Reverso",title:"Título"};
-const progressKeys=["summary","missions","collection","shop","league","restaurants"];
+const progressKeys=["route","summary","missions","collection","shop","league","restaurants"];
 const restaurants=[{name:"Izakaya",culture:"Japón",level:1,mark:"酒",live:true},{name:"La Taberna",culture:"España",level:5,mark:"ES"},{name:"La Trattoria",culture:"Italia",level:12,mark:"IT"},{name:"El Kebab",culture:"Turquía",level:20,mark:"TR"}];
 function equipped(kind){return progressData?.cosmetics?.find(c=>c.kind===kind&&c.equipped)}
 function progressStatus(t){$("progressLoadStatus").textContent=t||""}
 function progressError(e){return ({MISSION_INCOMPLETE:"Todavía no has completado esta misión.",BAD_ITEM:"Ese cosmético no existe.",ALREADY_OWNED:"Ya tienes este cosmético.",ITEM_LOCKED:"Todavía no puedes desbloquearlo.",NOT_ENOUGH_COINS:"No tienes suficientes fichas.",PACK_EMPTY:"Ya tienes todos los cosméticos de los sobres."})[e.message]||errorText(e)}
-function selectProgress(key){if(!progressKeys.includes(key))return;progressPage=key;for(const b of $("progressNav").querySelectorAll("[data-progress-page]"))b.setAttribute("aria-pressed",String(b.dataset.progressPage===key));for(const p of progressKeys)$("progressSection-"+p).classList.toggle("hidden",p!==key);if(!progressData)loadProgress(true)}
+function selectProgress(key){if(!progressKeys.includes(key))return;progressPage=key;for(const b of $("progressNav").querySelectorAll("[data-progress-page]"))b.setAttribute("aria-pressed",String(b.dataset.progressPage===key));for(const p of progressKeys)$("progressSection-"+p).classList.toggle("hidden",p!==key);if(!progressData&&identity())loadProgress(true)}
 async function loadProgress(force=false,cmd={}){
  const uid=identity();if(!uid||progressBusy)return false;
  if(!force&&progressUser===uid&&Date.now()-progressLoadedAt<20000)return true;
@@ -192,9 +192,38 @@ function drawRankings(){
   let el=document.createElement("div");el.className="ranking-row"+(p.self?" ranking-self":"");row(el,"strong","#"+p.rank,"rank-number");el.append(avatar(p.avatar));let info=document.createElement("div");info.className="ranking-name";row(info,"b",p.name+(p.self?" · tú":""));row(info,"small",p.games+" partidas · "+p.wins+" victorias");el.append(info);row(el,"strong",p.points+" pts","rank-points");list.append(el)
  }
 }
+const routeIcons={izakaya:'<path d="M7 16h50l-5 8H12z" fill="#be6050"/><path d="M12 25h40v29H12z" fill="#ebd5a4"/><path d="M28 34h11v20H28z" fill="#344c3a"/><path d="M17 29v15m7-15v15m19-15v15m6-15v15" stroke="#996f4d" stroke-width="2"/><path d="M9 15h46M18 10h28" stroke="#e9ce93" stroke-width="3"/><circle cx="49" cy="31" r="5" fill="#b65043"/>',taberna:'<rect x="11" y="21" width="42" height="33" rx="2" fill="#e1c09a"/><path d="M8 21h48L50 12H14z" fill="#ad5948"/><path d="M16 21v9m8-9v9m8-9v9m8-9v9m8-9v9" stroke="#f4e3ba" stroke-width="4"/><path d="M28 34h13v20H28z" fill="#426353"/><path d="M15 35h9v10h-9zM44 35h6v10h-6z" fill="#b77b50"/><path d="M13 50h12m18 0h8" stroke="#786a56" stroke-width="2"/>',trattoria:'<rect x="11" y="23" width="42" height="31" rx="2" fill="#d9b891"/><path d="M8 22h48l-4-10H12z" fill="#e8d7b4"/><path d="M9 23h46v7H9z" fill="#9b5145"/><path d="M15 14v15m11-15v15m12-15v15m11-15v15" stroke="#50785b" stroke-width="4"/><path d="M28 35h12v19H28z" fill="#6a4934"/><path d="M15 35h9v10h-9zm29 0h6v10h-6z" fill="#f3e5b7"/><path d="M29 9h6" stroke="#e3c88a" stroke-width="3"/>',kebab:'<rect x="11" y="25" width="42" height="29" rx="2" fill="#cfa77c"/><path d="M8 25h48l-5-12H13z" fill="#b46046"/><path d="M14 26h36v7H14z" fill="#e9d4a0"/><path d="M18 37h15v17H18z" fill="#263e35"/><path d="M39 37h10v13H39z" fill="#eee2b8"/><path d="M44 37v13m-4-9h8m-8 4h8" stroke="#b37c4a" stroke-width="1.5"/><path d="M14 12h36" stroke="#d7bb78" stroke-width="2"/>'};
+function routeIcon(key){let el=document.createElement("span");el.className="route-stop-art";el.innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="10" fill="#274b3d" stroke="#c6a96a"/>'+routeIcons[key]+'</svg>';return el}
+const routeStops={1:{key:"izakaya",name:"Izakaya",country:"Japón",detail:"Tu primer restaurante · sushi, ramen y sake",live:true},5:{key:"taberna",name:"La Taberna",country:"España",detail:"Tapas, raciones y sobremesa"},12:{key:"trattoria",name:"La Trattoria",country:"Italia",detail:"Pasta, pizzas y combinaciones"},20:{key:"kebab",name:"El Kebab",country:"Turquía",detail:"Dürüm, mezze y suplementos"}};
+function routeLevelReward(l){return l===1?null:l===3?{name:"Cliente habitual",id:"title_regular",rarity:1}:l===30?{name:"Sello extraordinario",id:"frame_celestial",rarity:5}:null}
+let lastJourneyKey="";
+function renderJourney(){
+ const d=progressData,verified=!!d&&!!identity(),level=verified?Number(d.level):1,xp=verified?Number(d.xp):0;
+ $("journeyLevel").textContent=verified?"Nivel "+level:"Nivel 1 · vista previa";
+ $("journeyXP").textContent=verified?(xp%250)+" / 250 XP":"250 XP por nivel";
+ $("journeyBar").value=verified?xp%250:0;
+ const nextMap=Object.keys(routeStops).map(Number).find(n=>n>level);
+ $("journeyNext").textContent=nextMap?"Próxima parada: "+routeStops[nextMap].name+" · nivel "+nextMap:"¡Has alcanzado todos los hitos anunciados!";
+ $("homeRouteNext").textContent=verified?"Nivel "+level+" · "+(nextMap?"Próximo: "+routeStops[nextMap].name:"Todos los hitos alcanzados"):"Explora las recompensas y próximos restaurantes";
+ const key=[verified,level].join("|");if(key===lastJourneyKey)return;lastJourneyKey=key;
+ const root=$("journeyRoute");root.replaceChildren();
+ const max=Math.max(30,Math.min(100,level+5));
+ for(let l=1;l<=max;l++){
+  const stop=routeStops[l],reward=routeLevelReward(l),reached=verified&&l<=level,preview=l===1&&!verified,current=l===level,next=l===level+1;
+  let el=document.createElement("article");el.id="journey-stop-"+l;el.className="journey-stop"+(stop?" map-stop":"")+(reached?" reached":"")+(current?" current":"")+(next?" next":"");
+  let marker=document.createElement("div");marker.className="journey-marker";row(marker,"span",String(l),"journey-number");if(reached)row(marker,"span","✓","journey-tick");el.append(marker);
+  let card=document.createElement("div");card.className="journey-reward";let top=document.createElement("div");top.className="journey-reward-top";row(top,"small","NIVEL "+l,"eyebrow");row(top,"small",current?(verified?"Tu nivel":"Inicio"):reached?"Alcanzado":next?"Siguiente":"Bloqueado","journey-state");card.append(top);
+  if(stop){let map=document.createElement("div");map.className="journey-map";map.append(routeIcon(stop.key));let info=document.createElement("div");row(info,"small",stop.country,"journey-country");row(info,"b",stop.name);row(info,"small",stop.detail);row(info,"small",stop.live?"Disponible":reached?"Requisito alcanzado · Próximamente":"Próximamente","journey-map-state");map.append(info);card.append(map)}
+  if(l>1){let coins=document.createElement("div");coins.className="journey-coin";row(coins,"span","◉","journey-coin-mark");row(coins,"b","+30 fichas");row(coins,"small",reached?"Abonadas automáticamente":"Al subir de nivel");card.append(coins)}
+  if(l===1){row(card,"small","Marco de madera · Sello del Izakaya · Comensal","journey-starter")}
+  if(reward){let item=document.createElement("div");item.className="journey-item";item.dataset.rarity=String(reward.rarity);row(item,"span",rarityMarks[reward.rarity],"journey-item-mark");let body=document.createElement("div");row(body,"b",reward.name);row(body,"small",rarityNames[reward.rarity]+(reached?" · Desbloqueado":" · Cosmético"));item.append(body);card.append(item)}
+  el.append(card);root.append(el)
+ }
+ $("journeyEnd").textContent="La ruta es permanente. Añadiremos nuevas paradas y recompensas con los siguientes restaurantes.";
+}
 function renderProgress(){
  const uid=identity();if(progressUser!==uid){progressData=null;progressUser=null;progressLoadedAt=0}
- const d=progressData;
+ const d=progressData;const guest=$("progressGuest");guest.classList.toggle("hidden",!!d);$("progressGuestTitle").textContent=identity()?"Tu progreso se está sincronizando":session?"Completa tu perfil":"Tu viaje empieza aquí";$("progressGuestText").textContent=identity()?"Puedes consultar la ruta mientras cargamos tu nivel.":"Explora las recompensas. Necesitas una cuenta y perfil para ganar XP y fichas."; $("progressSignIn").classList.toggle("hidden",!!identity());renderJourney();
  $("homeCoins").classList.toggle("hidden",!d);
  $("progressWallet").classList.toggle("hidden",!d);
  $("equippedTitle").classList.toggle("hidden",!d);
@@ -202,7 +231,7 @@ function renderProgress(){
  let homeAvatar=$("socialEntryAvatar").querySelector(".social-avatar");
  if(homeAvatar){if(frame)homeAvatar.dataset.cosmeticFrame=frame.id;else delete homeAvatar.dataset.cosmeticFrame}
  if(back)document.body.dataset.cosmeticBack=back.id;else delete document.body.dataset.cosmeticBack;
- if(!d){for(const id of ["missionList","collectionGrid","shopGrid","packOffer","leagueHero","rankingList","restaurantList"])$(id).replaceChildren();return}
+ if(!d){for(const id of ["missionList","collectionGrid","shopGrid","packOffer","leagueHero","rankingList","restaurantList"]){$(id).replaceChildren();row($(id),"p",identity()?"Cargando…":"Inicia sesión para consultar este apartado.","social-empty")}return}
  $("homeCoinValue").textContent=d.balance;$("progressCoins").textContent=d.balance;
  $("walletLevel").textContent="Nivel "+d.level;$("walletMastery").textContent="Izakaya · Maestría "+d.mastery.level;
  $("equippedTitle").textContent=title?.name||"Comensal";
@@ -220,16 +249,17 @@ function renderProgress(){
  const maps=$("restaurantList");maps.replaceChildren();for(const r of restaurants){let el=document.createElement("article");el.className="restaurant-card"+(r.live?" live":"");row(el,"span",r.mark,"restaurant-mark");let body=document.createElement("div");row(body,"small",r.culture);row(body,"b",r.name);if(r.live){row(body,"small","Disponible · Maestría "+d.mastery.level);let meter=document.createElement("progress");meter.max=100;meter.value=d.mastery.xp%100;body.append(meter);row(body,"small",d.mastery.xp%100+"/100 XP de maestría")}else row(body,"small",(d.level>=r.level?"Nivel alcanzado":"Se desbloqueará en nivel "+r.level)+" · Próximamente");el.append(body);maps.append(el)}
 }
 for(const b of $("progressNav").querySelectorAll("[data-progress-page]"))b.onclick=()=>selectProgress(b.dataset.progressPage);
+$("homeRoute").onclick=()=>{showPage("progress");selectProgress("route")};$("progressSignIn").onclick=()=>showPage("profile");$("journeyJump").onclick=()=>document.getElementById("journey-stop-"+(progressData?.level||1))?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
 $("rankWeekly").onclick=()=>{rankMode="weekly";drawRankings()};$("rankGlobal").onclick=()=>{rankMode="global";drawRankings()};
 
-const APP_VERSION=document.title.split("·").pop().trim();let registration=null,updatePending=false,controllerChanged=false,applying=false,seenController=!!navigator.serviceWorker?.controller;
+const APP_VERSION=document.title.split("·").pop().trim();const APP_BUILD=document.querySelector('meta[name="ronda-build"]')?.content||"dev";let registration=null,updatePending=false,controllerChanged=false,applying=false,seenController=!!navigator.serviceWorker?.controller;
 function safeToReload(){return !cloud&&!v&&!busy&&!progressBusy&&!document.querySelector("dialog[open]")&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)&&!$("profileForm").dataset.edited&&!$("authPassword").value&&!$("newPassword").value}
 function updateNotice(text){$("updateStatus").textContent=text;$("updateStatus").classList.toggle("hidden",!text)}
 function applyUpdate(){
  if(registration?.waiting)updatePending=true;
  if(!updatePending&&!controllerChanged)return;
  if(!safeToReload()){updateNotice("Actualización lista · se aplicará al volver al menú.");return}
- if(controllerChanged){if(applying)return;applying=true;sessionStorage.setItem("rondaUpdated","1");location.reload();return}
+ if(controllerChanged){if(applying)return;applying=true;sessionStorage.setItem("rondaUpdated","1");const next=new URL("./",location.href);next.search=location.search;next.hash=location.hash;next.searchParams.set("updated",Date.now().toString(36));location.replace(next.href);return}
  if(registration?.waiting){updateNotice("Actualizando el juego…");registration.waiting.postMessage({type:"ACTIVATE_UPDATE"})}
 }
 function watchWorker(worker){if(!worker)return;worker.addEventListener("statechange",()=>{if(worker.state==="installed"&&navigator.serviceWorker.controller){updatePending=true;applyUpdate()}})}
@@ -239,6 +269,8 @@ if("serviceWorker" in navigator&&window.isSecureContext){
  const check=()=>{if(!document.hidden){registration?.update().catch(()=>{});applyUpdate()}};
  document.addEventListener("visibilitychange",check);window.addEventListener("online",check);setInterval(check,30000);setInterval(applyUpdate,1000);
 }
+$("profileUpdate").onclick=async()=>{if(cloud||v)return;updateNotice("Buscando actualizaciones…");try{await registration?.update();applyUpdate();if(!updatePending&&!controllerChanged){updateNotice("Abriendo la versión publicada…");const url=new URL("./latest.html",location.href);url.searchParams.set("check",Date.now().toString(36));location.assign(url.href)}}catch{updateNotice("No se pudo comprobar. Revisa tu conexión.")}};
+$("profileVersion").textContent="Versión "+APP_VERSION+(APP_BUILD==="dev"?"":" · "+APP_BUILD.slice(0,6));
 $("releaseClose").onclick=()=>$("releaseDialog").close();
 if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Actualizado · versión "+APP_VERSION);setTimeout(()=>{if(!updatePending&&!controllerChanged)updateNotice("")},5500)}
 localStorage.setItem("rondaAppVersion",APP_VERSION);
