@@ -44,6 +44,9 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python tools/build_icons.py .
       - run: python tests/browser_smoke.py
+      - name: PWA update lifecycle
+        if: always()
+        run: python tests/pwa_update.py
       - name: Live two-client lobby check
         if: always()
         run: python tests/online_smoke.py
