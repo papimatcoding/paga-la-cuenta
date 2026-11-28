@@ -74,29 +74,58 @@ function showPage(page){
  if(social){requestedTab=page;$("socialTitle").textContent=pageTitles[page][0];$("socialSubtitle").textContent=pageTitles[page][1];showMessage("");render();refresh(false)}
  document.querySelector("main").scrollTop=0;window.scrollTo(0,0);
 }
-function showGame(){roomChanged();$("libraryScreen").classList.add("hidden");$("socialDialog").classList.add("hidden");$("appNav").classList.add("hidden");currentPage="play"}
+function showGame(){if($("inviteDialog").open)$("inviteDialog").close();roomChanged();$("libraryScreen").classList.add("hidden");$("socialDialog").classList.add("hidden");$("appNav").classList.add("hidden");currentPage="play"}
 function openSocial(){showPage("profile")}
+let inviteListKey="",inviteDialogRoom="";
 function roomChanged(){
  const available=cloud&&!v&&!!room;
  const direct=available&&!!identity()&&cloudAccount===identity();
  $("inviteFriends").disabled=!available||roster.length>=8;
  $("roomInviteHint").textContent=direct?"Invita a un amigo de tu lista o comparte el enlace.":available?"Como invitado puedes compartir el enlace. Para usar tu lista de amigos, inicia sesión antes de crear la mesa.":"";
  $("friendRoomBanner").classList.toggle("hidden",!available);
- $("friendRoomCode").textContent=available?room:"";
+ $("friendRoomCode").textContent=available?room:"";if($("inviteDialog").open){if(!available||room!==inviteDialogRoom)$("inviteDialog").close();else renderInviteSheet()}
 }
 async function inviteFriend(friend){
  if(inviteFlow||busy||!identity()||v)return;
  if(cloud&&(!room||cloudAccount!==identity())){showMessage("Crea una sala con tu cuenta antes de invitar.");return}
- inviteFlow=true;let destination=room;
+ inviteFlow=true;let destination=room;if($("inviteDialog").open)renderInviteSheet();
  try{
   if(!cloud){showPage("play");await enterCloud("create");if(!cloud||!room||v||cloudAccount!==identity()){showMessage("No se pudo crear la sala.");return}destination=room}
   if(roster.length>=8){showMessage("La mesa está llena.");$("roomInviteStatus").textContent="La mesa está llena.";return}
   const ok=await command({type:"invite",target:friend.user_id,room:destination});
-  if(ok){sentInvites.set(destination+"|"+friend.user_id,Date.now()+60000);$("roomInviteStatus").textContent="Invitación enviada a "+friend.display_name+".";showMessage("Invitación enviada a "+friend.display_name+".")}
-  else $("roomInviteStatus").textContent=$("socialMessage").textContent||"No se pudo enviar la invitación. Inténtalo de nuevo.";
+  if(ok){sentInvites.set(destination+"|"+friend.user_id,Date.now()+60000);$("roomInviteStatus").textContent="Invitación enviada a "+friend.display_name+".";showMessage("Invitación enviada a "+friend.display_name+".");$("inviteFeedback").textContent="Invitación enviada a "+friend.display_name+"."}
+  else{$("roomInviteStatus").textContent=$("socialMessage").textContent||"No se pudo enviar la invitación. Inténtalo de nuevo.";$("inviteFeedback").textContent=$("roomInviteStatus").textContent}
  }finally{inviteFlow=false;render()}
 }
-$("inviteFriends").onclick=()=>{if(cloud&&!v&&identity()&&cloudAccount===identity())showPage("friends");else if(cloud&&!v)$("shareRoom").click()};
+function renderInviteSheet(){
+ const direct=!!identity()&&cloudAccount===identity(),full=roster.length>=8;
+ $("inviteRoomLabel").textContent="Sala "+room+" · "+roster.length+"/8 comensales";
+ $("inviteAccountHint").classList.toggle("hidden",direct);
+ $("inviteAccountHint").textContent="Comparte el enlace de esta mesa. Para invitar desde tu lista de amigos, inicia sesión antes de crear una sala.";
+ $("inviteFriendSection").classList.toggle("hidden",!direct);
+ if(!direct)return;
+ let q=$("inviteFilter").value.trim().toLocaleLowerCase("es");
+ let friends=(data?.friends||[]).filter(f=>f.status==="accepted").sort((a,b)=>Number(b.online)-Number(a.online)||a.display_name.localeCompare(b.display_name,"es"));
+ let key=JSON.stringify([room,full,inviteFlow,q,friends.map(f=>[f.user_id,f.display_name,f.handle,f.avatar,f.online,sentInvites.get(room+"|"+f.user_id)>Date.now()])]);
+ if(key===inviteListKey)return;inviteListKey=key;
+ let list=$("inviteFriendList"),focused=document.activeElement?.dataset?.inviteTarget;list.replaceChildren();
+ let filtered=friends.filter(f=>!q||(f.display_name+" "+f.handle).toLocaleLowerCase("es").includes(q));
+ if(!friends.length){row(list,"p","Todavía no tienes amigos añadidos. Puedes compartir el enlace con cualquier persona.","social-empty");return}
+ if(!filtered.length){row(list,"p","No hay amigos que coincidan con la búsqueda.","social-empty");return}
+ for(let f of filtered){
+  let actions=showPerson(list,f,"@"+f.handle+" · "+(f.online?"Activo recientemente":"Sin actividad reciente"));
+  let sent=sentInvites.get(room+"|"+f.user_id)>Date.now();
+  let b=button(actions,sent?"Enviada ✓":full?"Mesa llena":"Invitar",()=>inviteFriend(f),"");
+  b.disabled=!!sent||full||inviteFlow;b.dataset.inviteTarget=f.user_id;
+  if(focused===f.user_id&&!b.disabled)b.focus({preventScroll:true});
+ }
+}
+$("inviteFriends").onclick=()=>{if(!cloud||v||!room)return;inviteDialogRoom=room;inviteListKey="";$("inviteFilter").value="";$("inviteFeedback").textContent="";renderInviteSheet();$("inviteDialog").showModal();refresh(false)};
+$("inviteFilter").oninput=renderInviteSheet;
+$("inviteClose").onclick=()=>$("inviteDialog").close();
+$("inviteDialog").addEventListener("close",()=>{inviteDialogRoom="";inviteListKey="";if(cloud&&!v&&!$("waiting").classList.contains("hidden"))$("inviteFriends").focus({preventScroll:true})});
+$("inviteCopy").onclick=async()=>{if(!cloud||v||room!==inviteDialogRoom)return;try{await navigator.clipboard.writeText(inviteURL());$("inviteFeedback").textContent="Enlace copiado."}catch{prompt("Copia este enlace",inviteURL())}};
+$("inviteShare").onclick=()=>{if(cloud&&!v&&room===inviteDialogRoom)$("shareRoom").click()};
 $("backToRoom").onclick=()=>showPage("play");
 window.RondaApp={showPage,showGame,roomChanged};
 for(const b of $("appNav").querySelectorAll("[data-page]"))b.onclick=()=>showPage(b.dataset.page);
