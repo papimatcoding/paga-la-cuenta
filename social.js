@@ -223,7 +223,7 @@ for(const b of $("progressNav").querySelectorAll("[data-progress-page]"))b.oncli
 $("rankWeekly").onclick=()=>{rankMode="weekly";drawRankings()};$("rankGlobal").onclick=()=>{rankMode="global";drawRankings()};
 
 const APP_VERSION=document.title.split("·").pop().trim();let registration=null,updatePending=false,controllerChanged=false,applying=false,seenController=!!navigator.serviceWorker?.controller;
-function safeToReload(){return !cloud&&!v&&!busy&&!document.querySelector("dialog[open]")&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)&&!$("profileForm").dataset.edited&&!$("authPassword").value&&!$("newPassword").value}
+function safeToReload(){return !cloud&&!v&&!busy&&!progressBusy&&!document.querySelector("dialog[open]")&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)&&!$("profileForm").dataset.edited&&!$("authPassword").value&&!$("newPassword").value}
 function updateNotice(text){$("updateStatus").textContent=text;$("updateStatus").classList.toggle("hidden",!text)}
 function applyUpdate(){
  if(registration?.waiting)updatePending=true;
