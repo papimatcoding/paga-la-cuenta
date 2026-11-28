@@ -111,6 +111,20 @@ with sync_playwright() as pw:
             page.wait_for_function("r => v && v.rev>r",arg=rev,timeout=16000)
             assert page.evaluate("() => v.players.every((p,i)=>i===me || p.hand.length===0)")
         game_id = guest.evaluate("() => v.gameId")
+        # Menu is not leave: both clients remain in exactly the same group.
+        for page in (guest,host):
+            page.locator("#sessionMenu").click()
+            page.locator("#sessionHome").click()
+            expect(page.locator("#waiting")).to_be_visible()
+            expect(page.locator("#game")).not_to_be_visible()
+            expect(page.locator("#roomCode")).to_have_text(code)
+            expect(page.locator("#members")).to_contain_text("QA Host")
+            expect(page.locator("#members")).to_contain_text("QA Guest")
+            expect(page.locator("#members")).to_contain_text("Bot 1")
+            assert page.evaluate("() => cloud && v.gameId") == game_id
+            page.locator("#roomResume").click()
+            expect(page.locator("#game")).to_be_visible()
+            assert page.evaluate("() => v.gameId") == game_id
         guest.reload(wait_until="domcontentloaded")
         expect(guest.locator("#resumeCloud")).to_be_visible()
         guest.locator("#resumeCloud").click()
@@ -128,6 +142,7 @@ with sync_playwright() as pw:
                 host.locator("#sessionEnd").click(timeout=5000)
                 expect(host.locator("#lobby")).to_be_visible(timeout=15000)
             elif host.locator("#waiting").is_visible():
+                host.once("dialog",lambda d:d.accept())
                 host.locator("#leaveWaiting").click(timeout=5000)
                 expect(host.locator("#waiting")).not_to_be_visible(timeout=15000)
         browser.close()
