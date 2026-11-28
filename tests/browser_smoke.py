@@ -88,10 +88,37 @@ with sync_playwright() as pw:
           s.rev++;publish();hideTip();}""")
         expect(page.locator("#turnline")).to_contain_text("TU TURNO")
         check_layout(page,f"{width}x{height}")
-        page.locator("#hand .card.playable").first.click()
+        page.locator("#hand .card.playable").first.focus()
+        page.locator("#hand .card.playable").first.press("Enter")
         expect(page.locator("#opts button")).to_be_visible()
         page.locator("#opts button").click()
         expect(page.locator("#latest")).to_contain_text("juega")
+        # Exercise every possible hand size, including ten overlapping cards.
+        page.evaluate("""() => {
+            clearTimeout(botTimer); botPaused=true;
+            window.qaHandBackup=JSON.parse(JSON.stringify(s));
+            const p=s.players[0];
+            p.limit=10;
+            while(p.hand.length<10)p.hand.push(s.deck.pop());
+            window.qaTen=p.hand.slice();
+            selected=null;discardIds.clear();publish();
+        }""")
+        for count in range(1,11):
+            page.evaluate("""n => { s.players[0].hand=qaTen.slice(0,n);selected=null;publish() }""",count)
+            expect(page.locator("#hand .card")).to_have_count(count)
+            assert page.evaluate("""() => {
+              const hand=document.getElementById('hand').getBoundingClientRect();
+              return [...document.querySelectorAll('#hand .card')].every(c=>{
+                const r=c.getBoundingClientRect();return r.left>=hand.left-2&&r.right<=hand.right+2
+              })
+            }"""), f"Hand overflow {width}x{height} / {count}"
+            page.locator("#handNext").click()
+            expect(page.locator("#handPosition")).to_have_text(f"1/{count}")
+            expect(page.locator("#hand .card.selected")).to_have_count(1)
+            page.locator("#handPrev").click()
+            expect(page.locator("#handPosition")).to_have_text(f"{count}/{count}")
+        page.screenshot(path=str(out / f"{width}x{height}-ten-cards.png"))
+        page.evaluate("s=qaHandBackup;selected=null;publish()")
         # A category pile opens the detailed table.
         page.locator("#board .pile").first.click()
         expect(page.locator("#tableDialog")).to_be_visible()
