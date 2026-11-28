@@ -37,7 +37,7 @@ function render(){
  $("socialLogout").classList.toggle("hidden",!logged);
  $("socialTabs").classList.add("hidden");
  $("profileRequired").classList.toggle("hidden",!logged||ready);
- activeTab=ready&&["profile","friends","progress"].includes(currentPage)?currentPage:"profile";const gate=$("socialGate");gate.classList.toggle("hidden",ready||!["friends","progress"].includes(currentPage));gate.textContent=currentPage==="friends"?"Inicia sesión y crea tu perfil para añadir amigos y recibir invitaciones.":"Crea una cuenta para guardar tus logros y tu progreso.";
+ activeTab=ready&&["profile","friends","progress"].includes(currentPage)?currentPage:"profile";$("profileExtras").classList.toggle("hidden",currentPage!=="profile");const gate=$("socialGate");gate.classList.toggle("hidden",ready||!["friends","progress"].includes(currentPage));gate.textContent=currentPage==="friends"?"Inicia sesión y crea tu perfil para añadir amigos y recibir invitaciones.":"Crea una cuenta para guardar tus logros y tu progreso.";
  for(let tab of ["profile","friends","progress"]){$("tab-"+tab).setAttribute("aria-selected",String(activeTab===tab));$("pane-"+tab).classList.toggle("hidden",activeTab!==tab)}
  if(p&&document.activeElement!==$("profileHandle")&&document.activeElement!==$("profileName")&&document.activeElement!==$("profileAvatar")){if(!$("profileForm").dataset.edited){$("profileHandle").value=p.handle;$("profileName").value=p.display_name;$("profileAvatar").value=p.avatar}}
  if(!p&&!$("profileForm").dataset.edited)$("profileName").value=$("name").value||"";renderAvatarPicker();
@@ -95,10 +95,11 @@ function installed(){return matchMedia("(display-mode: standalone)").matches||na
 function updateInstall(){if(installed()){$("installButton").classList.add("hidden");$("installEntry").classList.add("hidden");$("profileInstall").classList.add("hidden")}}
 $("installButton").onclick=async()=>{if(installEvent){try{await installEvent.prompt();await installEvent.userChoice}finally{installEvent=null}return}$("installDialog").showModal()};
 $("installClose").onclick=()=>$("installDialog").close();window.addEventListener("appinstalled",updateInstall);updateInstall();
-const APP_VERSION="7.1.0";let registration=null,updatePending=false,controllerChanged=false,applying=false;const hadController=!!navigator.serviceWorker?.controller;
-function safeToReload(){return !cloud&&!v&&!busy&&!document.querySelector("dialog[open]")&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)&&!$("profileForm").dataset.edited}
+const APP_VERSION=document.title.split("·").pop().trim();let registration=null,updatePending=false,controllerChanged=false,applying=false,seenController=!!navigator.serviceWorker?.controller;
+function safeToReload(){return !cloud&&!v&&!busy&&!document.querySelector("dialog[open]")&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)&&!$("profileForm").dataset.edited&&!$("authPassword").value&&!$("newPassword").value}
 function updateNotice(text){$("updateStatus").textContent=text;$("updateStatus").classList.toggle("hidden",!text)}
 function applyUpdate(){
+ if(registration?.waiting)updatePending=true;
  if(!updatePending&&!controllerChanged)return;
  if(!safeToReload()){updateNotice("Actualización lista · se aplicará al volver al menú.");return}
  if(controllerChanged){if(applying)return;applying=true;sessionStorage.setItem("rondaUpdated","1");location.reload();return}
@@ -106,13 +107,13 @@ function applyUpdate(){
 }
 function watchWorker(worker){if(!worker)return;worker.addEventListener("statechange",()=>{if(worker.state==="installed"&&navigator.serviceWorker.controller){updatePending=true;applyUpdate()}})}
 if("serviceWorker" in navigator&&window.isSecureContext){
- navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadController&&!updatePending)return;controllerChanged=true;applyUpdate()});
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!seenController){seenController=true;if(!updatePending)return}controllerChanged=true;applyUpdate()});
  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;if(reg.waiting){updatePending=true;applyUpdate()}reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
  const check=()=>{if(!document.hidden){registration?.update().catch(()=>{});applyUpdate()}};
  document.addEventListener("visibilitychange",check);window.addEventListener("online",check);setInterval(check,60000);setInterval(applyUpdate,1000);
 }
 $("releaseClose").onclick=()=>$("releaseDialog").close();
-if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Actualizado · 7.1 App Experience");setTimeout(()=>{if(!updatePending&&!controllerChanged)updateNotice("")},5500)}
+if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Actualizado · versión "+APP_VERSION);setTimeout(()=>{if(!updatePending&&!controllerChanged)updateNotice("")},5500)}
 localStorage.setItem("rondaAppVersion",APP_VERSION);
 render();recoverFromLink().then(()=>refresh(false));setInterval(()=>{if(session&&!document.hidden&&(!cloud&&!v||!$("socialDialog").classList.contains("hidden")))refresh(false)},45000);
 })();
