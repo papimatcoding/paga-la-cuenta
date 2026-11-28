@@ -126,3 +126,26 @@ body:has(#waiting:not(.hidden)) #lobby .match-setup{display:none}
 @media(max-width:360px){.library-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.catalog-face{aspect-ratio:3/3.45}.nav-tab{font-size:10px}.nav-symbol svg{width:23px;height:23px}#appNav{padding-inline:3px}.avatar-choice .social-avatar{width:37px;height:37px}}
 @media(max-height:500px) and (orientation:landscape){body:not(:has(#game:not(.hidden))) #appNav{min-height:48px;padding-top:2px;padding-bottom:calc(2px + env(safe-area-inset-bottom,0px))}.nav-tab{gap:1px;padding:3px}.nav-tab .nav-symbol{height:20px}.nav-symbol svg{width:20px;height:20px}}
 @media(prefers-reduced-motion:no-preference){.nav-tab{transition:background .12s,color .12s}.nav-tab:active{transform:translateY(1px)}}
+
+/* 7.1.1 — private table and social invitations */
+#waiting .room-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0 12px;border-bottom:1px solid #6c8065;margin:0 0 12px}
+#waiting .room-heading .eyebrow{font-size:9px;letter-spacing:.14em;color:#d0b782;font-weight:800}
+#waiting .room-heading p{font-size:11px;color:#c1cdb7;margin:4px 0}
+#waiting .room-heading #roomCode{font-size:clamp(23px,5vw,36px);line-height:1.1;letter-spacing:.13em;text-align:left;margin:0}
+#waiting .room-heading button{align-self:flex-start;min-height:36px;font-size:12px;padding:7px 12px}
+.room-invite-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.room-invite-actions #inviteFriends{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;background:#e5c38b;color:#1b332a;font-size:14px}
+#inviteFriends svg{width:20px;height:20px;flex:none}
+.room-invite-actions button{min-width:0;min-height:38px;font-size:12px;padding:8px 6px}
+.room-invite-hint,.room-invite-status{font-size:11px;line-height:1.4;margin:8px 0;color:#c8ceba}
+.room-invite-status:not(:empty){border-left:3px solid #d5b275;padding:6px 9px;background:#314638;color:#f1dfb8}
+.room-invite-status:empty{display:none}
+.room-play-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:7px;margin:12px 0}
+.room-play-actions button{min-height:43px;font-size:13px}
+.friend-room-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #b89a65;border-radius:6px;background:#2c4033}
+.friend-room-banner div{display:grid;gap:3px}.friend-room-banner small{font-size:9px;letter-spacing:.12em;color:#d0b782}.friend-room-banner b{font-size:16px;letter-spacing:.1em;color:#f3e7cf}
+.friend-room-banner button{font-size:12px;padding:8px}
+.social-person{padding:10px 0;border-bottom-color:#5c705a}.social-person-text b{font-weight:750}.social-person-actions button{min-height:36px}
+#friendsList .social-person-actions button:not(.alt){background:#e5c38b;color:#1b332a}
+#invitesList .social-person{background:#2b4335;border:1px solid #8b8b63;border-radius:7px;padding:9px}
+@media(max-width:899px){#waiting .room-heading #roomCode{font-size:26px}.room-invite-actions #inviteFriends{min-height:44px}.room-invite-actions button{font-size:11px}.room-play-actions button{min-height:42px}.friend-room-banner{padding:8px}.friend-room-banner button{font-size:11px}}
