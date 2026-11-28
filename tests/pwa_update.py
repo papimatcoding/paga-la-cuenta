@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
-import subprocess, sys, re
+import subprocess, sys, re, hashlib
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -42,7 +42,8 @@ with TemporaryDirectory() as tmp:
             title = original_title+" QA"
             html = (root/"index.html").read_text().replace(first,next_build).replace(original_title,title)
             (root/"index.html").write_text(html)
-            (root/"sw.js").write_text(worker.replace(first,next_build))
+            next_digest = hashlib.sha256((root/"index.html").read_bytes()).hexdigest()
+            (root/"sw.js").write_text(re.sub(r'const HTML_SHA="[a-f0-9]{64}"', 'const HTML_SHA="'+next_digest+'"', worker.replace(first,next_build)))
             page.evaluate("navigator.serviceWorker.getRegistration().then(r=>r.update()).then(()=>true)")
             page.wait_for_function("navigator.serviceWorker.getRegistration().then(r=>!!r.waiting)",timeout=30000)
             page.wait_for_timeout(1200)
@@ -56,6 +57,10 @@ with TemporaryDirectory() as tmp:
             page.reload()
             expect(page).to_have_title(title)
             expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
+            assert page.locator("meta[name=ronda-build]").get_attribute("content")==next_build
+            assert page.locator("#rondaTheme").count()==1 and page.locator("#rondaSocial").count()==1
+            assert page.evaluate("getComputedStyle(document.getElementById('appNav')).display")=="grid"
+            assert page.evaluate("document.getElementById('appNav').getBoundingClientRect().bottom<=innerHeight+2")
             page.locator("#solo").click()
             expect(page.locator("#hand .card").first).to_be_visible()
             assert not errors, errors
