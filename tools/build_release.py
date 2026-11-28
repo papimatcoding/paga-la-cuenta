@@ -24,6 +24,8 @@ assert '<meta name="ronda-build" content="'+release+'">' in html
 html_bytes=html.encode("utf-8")
 digest=hashlib.sha256(html_bytes).hexdigest()
 (dest/"index.html").write_bytes(html_bytes)
+# Recovery URL deliberately outside the service worker navigation cache.
+(dest/"latest.html").write_bytes(html_bytes)
 for p in paths[1:6]:
     target=dest/p
     target.parent.mkdir(parents=True,exist_ok=True)
