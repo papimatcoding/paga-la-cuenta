@@ -49,7 +49,7 @@ begin
  for m,i in select value,ordinality from jsonb_array_elements(new.state->'members') with ordinality loop
   if not coalesce((m->>'bot')::boolean,false) and (m->>'userId') ~ '^acct:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
    uid:=substring(m->>'userId' from 6)::uuid;
-   if exists(select 1 from auth.users where id=uid) then
+   if exists(select 1 from public.ronda_profiles where user_id=uid) then
     p:=g->'players'->(i::integer-1);
     insert into public.ronda_match_results(game_id,user_id,won,tied,balance,rounds,human_count,stats)
     values(g->>'gameId',uid,(p->>'money')::numeric=winner,tie_count>1 and (p->>'money')::numeric=winner,(p->>'money')::numeric,(g->>'round')::integer,humans,coalesce(p->'stats','{}'::jsonb))
@@ -66,7 +66,7 @@ create trigger ronda_match_completed after update on public.ronda_rooms for each
 create function public.ronda_social(p_user uuid,p_command jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare kind text:=p_command->>'type'; target uuid; low uuid; high uuid; profile jsonb; result jsonb; code text; handle_value text; n text; av text; rel public.ronda_friends%rowtype; invite public.ronda_invites%rowtype;
 begin
- if p_user is null or not exists(select 1 from auth.users where id=p_user) then return jsonb_build_object('error','AUTH_REQUIRED'); end if;
+ if p_user is null then return jsonb_build_object('error','AUTH_REQUIRED'); end if;
  if kind='profile' then
   handle_value:=lower(trim(coalesce(p_command->>'handle',''))); n:=trim(coalesce(p_command->>'name','')); av:=coalesce(p_command->>'avatar','sake');
   if handle_value !~ '^[a-z0-9_]{3,18}$' or char_length(n) not between 1 and 24 or av not in ('sake','ramen','nigiri','maki','tarta','cafe','premium','tofu') then return jsonb_build_object('error','BAD_PROFILE'); end if;
