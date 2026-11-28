@@ -18,6 +18,7 @@ subprocess.run([sys.executable,"tools/build_icons.py",built.name],check=True)
 server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler,directory=built.name))
 Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/index.html"
+assert (Path(built.name)/"latest.html").read_bytes()==(Path(built.name)/"index.html").read_bytes()
 
 def check_layout(page, tag):
     measurements = page.evaluate("""() => {
@@ -63,6 +64,14 @@ with sync_playwright() as pw:
                 expect(page.locator("#libraryGrid .catalog-card")).to_have_count(8)
                 page.locator("#libraryFilters button").filter(has_text="Todas").click()
                 expect(page.locator("#libraryGrid .catalog-card")).to_have_count(37)
+            elif key=="progress":
+                expect(page.locator("#pane-progress")).to_be_visible()
+                expect(page.locator("#progressGuest")).to_be_visible()
+                expect(page.locator("#journeyRoute .journey-stop")).to_have_count(30)
+                expect(page.locator("#journey-stop-5")).to_contain_text("La Taberna")
+                expect(page.locator("#journey-stop-12")).to_contain_text("La Trattoria")
+                expect(page.locator("#journey-stop-20")).to_contain_text("El Kebab")
+                expect(page.locator("#authEmail")).not_to_be_visible()
             else:
                 expect(page.locator("#socialDialog")).to_be_visible()
                 expect(page.locator("#authEmail")).to_be_visible()
