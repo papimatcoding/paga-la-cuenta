@@ -27,6 +27,7 @@ function avatar(type){let span=document.createElement("span");span.className="so
 function showPerson(parent,p,label){let r=document.createElement("div");r.className="social-person";r.append(avatar(p.avatar));let c=document.createElement("div");c.className="social-person-text";row(c,"b",p.display_name||p.sender||"Comensal");row(c,"small",label||("@"+p.handle));r.append(c);let actions=document.createElement("div");actions.className="social-person-actions";r.append(actions);parent.append(r);return actions}
 function unlocked(st){return [{title:"Primera ronda",desc:"Completa una partida online.",done:st.games>=1},{title:"Cuenta saldada",desc:"Gana tu primera partida.",done:st.wins>=1},{title:"Cliente habitual",desc:"Completa 10 partidas.",done:st.games>=10},{title:"Mecenas",desc:"Juega 10 propinas.",done:st.tips>=10},{title:"Menú de lujo",desc:"Usa 10 Premium.",done:st.premiums>=10},{title:"Chef del caos",desc:"Quema 10 platos.",done:st.burns>=10}]}
 function render(){
+ refreshPush();
  let p=data?.profile,logged=!!session,ready=!!identity(),n=data?.friends?.filter(x=>x.incoming&&x.status==="pending").length||0,inv=data?.invites?.length||0;
  $("socialEntryName").textContent=ready?p.display_name:"Tu perfil";
  $("socialEntrySub").textContent=ready?"@"+p.handle+" · Nivel "+(1+Math.floor((data.stats?.xp||0)/250)):"Cuenta opcional · juega como invitado";
@@ -137,7 +138,7 @@ $("profileForm").oninput=()=>$("profileForm").dataset.edited="1";
 $("profileForm").onsubmit=e=>{e.preventDefault();command({type:"profile",handle:$("profileHandle").value,name:$("profileName").value,avatar:$("profileAvatar").value})};
 $("friendForm").onsubmit=e=>{e.preventDefault();command({type:"search",handle:$("friendHandle").value})};
 $("socialAuthForm").onsubmit=async e=>{e.preventDefault();if(busy||cloud||v){showMessage("Sal de la sala antes de cambiar de identidad.");return}let mode=e.submitter?.value||"login",email=$("authEmail").value.trim(),password=$("authPassword").value;busy=true;$("authPassword").value="";try{if(mode==="signup"){let redirect=new URL("./",location.href).href;let d=await auth("/signup?redirect_to="+encodeURIComponent(redirect),{email,password});if(!d.access_token){showMessage("Revisa tu correo y confirma la cuenta. Después vuelve aquí e inicia sesión.");return}save(tokenRecord(d))}else save(tokenRecord(await auth("/token?grant_type=password",{email,password})));data=null;try{data=await request({type:"overview"});showMessage(data.profile?"Sesión iniciada.":"Elige tu nombre, usuario y avatar.")}catch(ex){showMessage(errorText(ex))}render()}catch(ex){showMessage(errorText(ex))}finally{busy=false}};
-$("socialLogout").onclick=async()=>{if(cloud||v){showMessage("Sal de la sala antes de cerrar sesión.");return}if(busy)return;busy=true;try{await auth("/logout",null,await tokenFor())}catch{}finally{save(null);data=null;activeTab="profile";$("profileForm").reset();$("profileForm").dataset.edited="";render();showMessage("Sesión cerrada.");busy=false}};
+$("socialLogout").onclick=async()=>{if(cloud||v){showMessage("Sal de la sala antes de cerrar sesión.");return}if(busy||pushWork)return;busy=true;try{if(pushSupported()&&storageGet("rondaPushOwner"))await disablePush();await auth("/logout",null,await tokenFor())}catch{}finally{save(null);data=null;activeTab="profile";$("profileForm").reset();$("profileForm").dataset.edited="";render();showMessage("Sesión cerrada.");busy=false}};
 $("authRecover").onclick=async()=>{let email=$("authEmail").value.trim();if(!email||!$("authEmail").checkValidity()){showMessage("Escribe tu correo primero.");return}if(busy)return;busy=true;try{await auth("/recover?redirect_to="+encodeURIComponent(new URL("./",location.href).href),{email});showMessage("Si la cuenta existe, recibirás un correo de recuperación.")}catch(e){showMessage(errorText(e))}finally{busy=false}};
 $("passwordResetForm").onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await auth("/user",{password:$("newPassword").value},await tokenFor(),"PUT");$("passwordResetForm").reset();$("passwordResetForm").classList.add("hidden");showMessage("Contraseña actualizada.");}catch(ex){showMessage(errorText(ex))}finally{busy=false}};
 async function recoverFromLink(){const fragment=new URLSearchParams(location.hash.slice(1));if(!fragment.has("access_token")||!fragment.has("refresh_token"))return;const t=fragment.get("access_token"),r=fragment.get("refresh_token"),type=fragment.get("type");history.replaceState(null,"",location.pathname+location.search);try{const u=await auth("/user",null,t,"GET");if(!u?.id)return;save({access_token:t,refresh_token:r,expires_at:Math.floor(Date.now()/1000)+(Number(fragment.get("expires_in"))||3600),user_id:u.id});data=null;render();openSocial();if(type==="recovery")$("passwordResetForm").classList.remove("hidden")}catch{showMessage("El enlace ha caducado. Inicia sesión de nuevo.")}}
@@ -263,6 +264,69 @@ function storageGet(k){try{return localStorage.getItem(k)}catch{return null}}
 function storagePut(k,v){try{localStorage.setItem(k,v)}catch{}}
 function markDailySeen(){if(progressData?.day_key&&identity())storagePut(dailyKey("seen"),progressData.day_key)}
 function nativeNoticesEnabled(){return "Notification" in window&&Notification.permission==="granted"&&storageGet("rondaDailyNative")==="1"}
+const pushURL=CLOUD_URL.replace(/\/ronda-game$/,"/ronda-push");
+let pushReg=null,pushSub=null,pushKey=null,pushWork=false,pushCheck=false,pushMessage="";
+const pushSupported=()=>window.isSecureContext&&"Notification" in window&&"serviceWorker" in navigator&&"PushManager" in window;
+const pushEnabled=()=>!!(pushSub&&identity()&&storageGet("rondaPushOwner")===identity()&&Notification.permission==="granted");
+async function pushCall(body){
+ const token=await tokenFor();
+ const r=await fetch(pushURL,{method:"POST",headers:{apikey:CLOUD_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ let d={};try{d=await r.json()}catch{}
+ if(!r.ok||d.error)throw Error(d.error||"PUSH_UNAVAILABLE");return d;
+}
+function paintPush(){
+ const b=$("pushToggle"),test=$("pushTest"),info=$("pushInfo"),supported=pushSupported(),enabled=supported&&pushEnabled();
+ b.setAttribute("aria-pressed",String(enabled));b.textContent=enabled?"Desactivar avisos con la app cerrada":"Activar avisos con la app cerrada";
+ b.disabled=!supported||pushWork||!identity()||!pushReg||(!enabled&&!pushKey)||Notification.permission==="denied";
+ test.disabled=!enabled||pushWork;
+ info.textContent=pushMessage||(!supported?"Tu navegador no admite Web Push. En iPhone, instala el juego en la pantalla de inicio.":!identity()?"Inicia sesión con tu perfil para activar avisos en este dispositivo.":Notification.permission==="denied"?"Permiso bloqueado: revisa los ajustes del navegador.":enabled?"Avisos activos en este dispositivo, incluso con la app cerrada (según el sistema).":!pushReg||!pushKey?"Preparando el servicio de avisos…":"Recibe nuevas versiones y la renovación diaria, incluso con la app cerrada.");
+}
+async function refreshPush(){
+ if(pushCheck||pushWork||!pushSupported()){paintPush();return}pushCheck=true;
+ try{
+  const reg=await navigator.serviceWorker.getRegistration();
+  const active=await workerInfo(reg?.active);
+  pushReg=active?.build===APP_BUILD?reg:null;
+  pushSub=pushReg?await pushReg.pushManager.getSubscription():null;
+  if(pushReg&&!pushSub)storagePut("rondaPushOwner","");
+  if(identity()&&pushReg&&!pushKey){const d=await pushCall({action:"key"});if(!/^[A-Za-z0-9_-]{87}$/.test(d.publicKey||""))throw Error("KEY");pushKey=d.publicKey}
+  if(pushMessage==="No se pudo preparar el servicio de avisos. Reabre la app o revisa tu conexión.")pushMessage="";
+ }catch{pushMessage="No se pudo preparar el servicio de avisos. Reabre la app o revisa tu conexión."}
+ finally{pushCheck=false;paintPush()}
+}
+function keyBytes(key){return Uint8Array.from(atob(key.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-key.length%4)%4)),c=>c.charCodeAt(0))}
+async function disablePush(){
+ const reg=pushReg||await navigator.serviceWorker.getRegistration();
+ const sub=pushSub||await reg?.pushManager?.getSubscription();
+ if(!sub){storagePut("rondaPushOwner","");pushSub=null;return}
+ // Unsubscribe locally even when offline; the server removes invalid endpoints on the next send.
+ const ep=sub.endpoint;const local=await sub.unsubscribe();
+ if(!local&&await reg?.pushManager?.getSubscription())throw Error("UNSUBSCRIBE");
+ pushSub=null;storagePut("rondaPushOwner","");
+ if(session)try{await pushCall({action:"unsubscribe",endpoint:ep})}catch{}
+}
+async function togglePush(){
+ if(pushWork||!pushReg||!identity())return;pushWork=true;pushMessage="";paintPush();
+ try{
+  if(pushEnabled()){await disablePush();pushMessage="Avisos con la app cerrada desactivados."}
+  else{
+   const uid=identity();let sub=pushSub;
+   if(sub&&storageGet("rondaPushOwner")&&storageGet("rondaPushOwner")!==uid){await disablePush();sub=null}
+   if(!sub)sub=await pushReg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(pushKey)});
+   try{if(identity()!==uid)throw Error("AUTH");await pushCall({action:"subscribe",subscription:sub.toJSON(),build:APP_BUILD});if(identity()!==uid)throw Error("AUTH")}
+   catch(e){try{await sub.unsubscribe()}catch{}throw e}
+   pushSub=sub;storagePut("rondaPushOwner",uid);pushMessage="Avisos activados. Puedes enviar una prueba en un minuto.";
+  }
+ }catch(e){pushMessage=Notification.permission==="denied"?"Has bloqueado las notificaciones. Puedes cambiarlo en los ajustes del navegador.":e.message==="DEVICE_LIMIT"?"Has alcanzado el límite de diez dispositivos.":"No se pudo cambiar la suscripción. Inténtalo de nuevo."}
+ finally{pushWork=false;paintPush()}
+}
+async function testPush(){
+ if(!pushEnabled()||pushWork)return;pushWork=true;pushMessage="";paintPush();
+ try{await pushCall({action:"test",endpoint:pushSub.endpoint});pushMessage="Prueba aceptada por el servicio push. Comprueba las notificaciones del dispositivo."}
+ catch(e){if(e.message==="NOT_SUBSCRIBED"){storagePut("rondaPushOwner","");pushMessage="La suscripción ha caducado. Vuelve a activarla."}else pushMessage=e.message==="WAIT"?"Espera un minuto entre pruebas.":"No se pudo enviar la prueba. Revisa la conexión y los permisos."}
+ finally{pushWork=false;paintPush()}
+}
+$("pushToggle").onclick=togglePush;$("pushTest").onclick=testPush;
 function paintNotifyToggle(){
  const supported="Notification" in window&&"serviceWorker" in navigator&&window.isSecureContext;
  const b=$("dailyNotifyToggle");b.disabled=!supported;b.setAttribute("aria-pressed",String(nativeNoticesEnabled()));
@@ -284,7 +348,7 @@ function refreshDailyNotices(){
  notice.classList.toggle("hidden",!claims.length&&!fresh);
  $("dailyNoticeTitle").textContent=claims.length?"Recompensas por recoger":"Novedades de hoy";
  $("dailyNoticeDetail").textContent=claims.length?claims.length+" misiones completadas":fresh?"Nuevas ofertas y misiones diarias":"";
- if(!valid||!nativeNoticesEnabled()||!d.day_key||!("serviceWorker" in navigator))return;
+ if(!valid||!nativeNoticesEnabled()||!d.day_key||!("serviceWorker" in navigator)||pushEnabled()&&!claims.length)return;
  const signature=d.day_key+"|"+claims.map(m=>m.id).sort().join(",");
  const key=dailyKey("notified");
  if(storageGet(key)===signature)return;
@@ -364,7 +428,7 @@ async function checkRelease(manual=false){
  finally{checkingUpdate=false;paintUpdate()}
 }
 async function notifyRelease(){
- if(!nativeNoticesEnabled()||!newerRelease()||!registration?.active)return;
+ if(!nativeNoticesEnabled()||!newerRelease()||!registration?.active||pushEnabled())return;
  const key="rondaNotifiedRelease",release=remoteRelease;
  if(storageGet(key)===release.build)return;
  try{await registration.showNotification("La Última Ronda · Nueva actualización",{body:"Ya está disponible la versión "+release.version+". Actualiza cuando termines la partida.",icon:"./icons/icon-192.png",tag:"ronda-release",data:{section:"update"}});storagePut(key,release.build)}catch{}
@@ -406,12 +470,12 @@ async function installRelease(){
 }
 function openUpdate(){if(!$("releaseDialog").open)$("releaseDialog").showModal();paintUpdate();checkRelease(true)}
 if("serviceWorker" in navigator&&window.isSecureContext){
- navigator.serviceWorker.addEventListener("controllerchange",()=>{inspectWorkers();checkRelease()});
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{inspectWorkers();checkRelease();refreshPush()});
  navigator.serviceWorker.addEventListener("message",e=>{if(e.data?.type==="RondaDailyOpen"&&safeToReload()){if(e.data.section==="update")openUpdate();else{showPage("progress");selectProgress(e.data.section==="shop"?"shop":"missions")}}});
- navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;inspectWorkers();reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
+ navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;inspectWorkers();refreshPush();reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
 }
 function checkUpdates(){if(!document.hidden){registration?.update().catch(()=>{});checkRelease()}}
-document.addEventListener("visibilitychange",checkUpdates);window.addEventListener("online",checkUpdates);setInterval(checkUpdates,60000);
+document.addEventListener("visibilitychange",()=>{checkUpdates();if(!document.hidden)refreshPush()});window.addEventListener("online",checkUpdates);setInterval(checkUpdates,60000);
 $("profileUpdate").onclick=openUpdate;$("updateOpen").onclick=openUpdate;$("releaseApply").onclick=installRelease;$("releaseClose").onclick=()=>$("releaseDialog").close();
 $("profileVersion").textContent="Versión "+APP_VERSION+(APP_BUILD==="dev"?"":" · "+APP_BUILD.slice(0,6));
 const expectedBuild=sessionStorage.getItem("rondaExpectedBuild");

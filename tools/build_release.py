@@ -27,7 +27,7 @@ digest=hashlib.sha256(html_bytes).hexdigest()
 # Recovery URL deliberately outside the service worker navigation cache.
 (dest/"latest.html").write_bytes(html_bytes)
 version=re.search(r'<title>[^<]+ · ([^<]+)</title>',html).group(1)
-(dest/"release.json").write_text(json.dumps({"version":version,"build":release,"notes":["Nuevo atlas gastronómico, pasaporte y menús organizados.","Hasta diez cartas en abanico, importe de propina visible y reversos equipados de tus rivales.","Recibo detallado de cada pago, con reparto y aumento de mano."],"entry":"latest.html","sha256":digest},ensure_ascii=False),encoding="utf-8")
+(dest/"release.json").write_text(json.dumps({"version":version,"build":release,"notes":["Nuevo atlas gastronómico, pasaporte y menús organizados.","Hasta diez cartas en abanico y recibo detallado de cada pago.","Avisos Web Push de nuevas versiones y renovación diaria (activación voluntaria por dispositivo).","Prueba de vibración y respuesta háptica diferenciada."],"entry":"latest.html","sha256":digest},ensure_ascii=False),encoding="utf-8")
 for p in paths[1:6]:
     target=dest/p
     target.parent.mkdir(parents=True,exist_ok=True)
