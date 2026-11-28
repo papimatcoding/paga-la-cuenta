@@ -22,7 +22,10 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir -p _site
-          cp index.html _site/index.html
+          cp index.html theme.css social.js manifest.webmanifest sw.js _site/
+          mkdir -p _site/icons
+          cp icons/icon.svg _site/icons/
+          python3 tools/build_icons.py _site
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -43,6 +46,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
+      - run: python tools/build_icons.py .
       - run: python tests/browser_smoke.py
       - name: Live two-client lobby check
         if: always()
