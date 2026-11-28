@@ -110,7 +110,10 @@ try{
    check(i>=0,"no active actor");let a=E.bot(s,i),old=s.lastSettlement,limits=s.players.map(p=>p.limit),played=s.players[i].hand.find(c=>c.id===a.id);
    if(a.type==="play"&&played?.t==="propina")tipPlays++;
    act(s,i,a);actions++;deckInvariant(s);
-   if(s.lastSettlement!==old){settlements++;let q=s.lastSettlement;if(q.split.length>1)splitSettlements++;
+   if(s.lastSettlement!==old){settlements++;let q=s.lastSettlement;
+    eq(Math.round(q.breakdown.reduce((sum,row)=>sum+row.amount,0)*100),Math.round(q.amount*100),"receipt itemization reconciles");
+    check(["medias","pachas","single"].includes(q.splitMode),"receipt split mode");
+    check(q.breakdown.every(row=>Number.isFinite(row.amount)),"receipt contains invalid amount");if(q.split.length>1)splitSettlements++;
     eq(Math.round(q.payments.reduce((sum,p)=>sum+p.amount,0)*100),Math.round(q.amount*100),"payment conservation");
     for(let j=0;j<n;j++)if(j!==q.payer)eq(s.players[j].limit,limits[j],"nonrequester awarded token");
     if(q.handIncrease){eq(q.handIncrease.index,q.payer,"wrong token metadata");eq(q.handIncrease.to-q.handIncrease.from,1,"token size");check(q.cardsPlayed>=n,"premature token")}
