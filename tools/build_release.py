@@ -1,6 +1,6 @@
 """Build a self-contained, fingerprinted app shell for GitHub Pages."""
 from pathlib import Path
-import hashlib, sys
+import hashlib, sys, json, re
 dest=Path(sys.argv[1] if len(sys.argv)>1 else "_site")
 dest.mkdir(parents=True,exist_ok=True)
 paths=["index.html","theme.css","social.js","manifest.webmanifest","sw.js","icons/icon.svg","tools/build_icons.py","tools/build_release.py"]
@@ -26,6 +26,8 @@ digest=hashlib.sha256(html_bytes).hexdigest()
 (dest/"index.html").write_bytes(html_bytes)
 # Recovery URL deliberately outside the service worker navigation cache.
 (dest/"latest.html").write_bytes(html_bytes)
+version=re.search(r'<title>[^<]+ · ([^<]+)</title>',html).group(1)
+(dest/"release.json").write_text(json.dumps({"version":version,"build":release,"notes":["Ruta gastronómica: 30 niveles y próximos restaurantes.","Progreso visible sin iniciar sesión; conserva tus recompensas con tu cuenta.","Centro de actualizaciones y recuperación de versiones."],"entry":"latest.html","sha256":digest},ensure_ascii=False),encoding="utf-8")
 for p in paths[1:6]:
     target=dest/p
     target.parent.mkdir(parents=True,exist_ok=True)
