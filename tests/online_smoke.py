@@ -59,6 +59,10 @@ with sync_playwright() as pw:
         host.locator("#create").click()
         expect(host.locator("#waiting")).to_be_visible(timeout=20000)
         opened = True
+        expect(host.locator("#inviteFriends")).to_be_visible()
+        expect(host.locator("#inviteFriends")).to_be_enabled()
+        expect(host.locator("#shareRoom")).to_be_visible()
+        expect(host.locator("#roomInviteHint")).to_contain_text("Como invitado")
         code = host.locator("#roomCode").inner_text().strip()
         assert re.fullmatch(r"[A-Z2-9]{8}", code)
         guest.goto(url + "?room=" + code, wait_until="domcontentloaded")
