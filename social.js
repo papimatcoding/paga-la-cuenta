@@ -249,7 +249,7 @@ function renderProgress(){
  const maps=$("restaurantList");maps.replaceChildren();for(const r of restaurants){let el=document.createElement("article");el.className="restaurant-card"+(r.live?" live":"");row(el,"span",r.mark,"restaurant-mark");let body=document.createElement("div");row(body,"small",r.culture);row(body,"b",r.name);if(r.live){row(body,"small","Disponible · Maestría "+d.mastery.level);let meter=document.createElement("progress");meter.max=100;meter.value=d.mastery.xp%100;body.append(meter);row(body,"small",d.mastery.xp%100+"/100 XP de maestría")}else row(body,"small",(d.level>=r.level?"Nivel alcanzado":"Se desbloqueará en nivel "+r.level)+" · Próximamente");el.append(body);maps.append(el)}
 }
 for(const b of $("progressNav").querySelectorAll("[data-progress-page]"))b.onclick=()=>selectProgress(b.dataset.progressPage);
-$("homeRoute").onclick=()=>{showPage("progress");selectProgress("route")};$("progressSignIn").onclick=()=>showPage("profile");$("journeyJump").onclick=()=>document.getElementById("journey-stop-"+(progressData?.level||1))?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+$("homeRoute").onclick=()=>{showPage("progress");selectProgress("route")};$("progressSignIn").onclick=()=>showPage("profile");$("journeyJump").onclick=()=>document.getElementById("journey-stop-"+(progressData?.level||1))?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
 $("rankWeekly").onclick=()=>{rankMode="weekly";drawRankings()};$("rankGlobal").onclick=()=>{rankMode="global";drawRankings()};
 
 const APP_VERSION=document.title.split("·").pop().trim();const APP_BUILD=document.querySelector('meta[name="ronda-build"]')?.content||"dev";let registration=null,updatePending=false,controllerChanged=false,applying=false,seenController=!!navigator.serviceWorker?.controller;
@@ -269,7 +269,7 @@ if("serviceWorker" in navigator&&window.isSecureContext){
  const check=()=>{if(!document.hidden){registration?.update().catch(()=>{});applyUpdate()}};
  document.addEventListener("visibilitychange",check);window.addEventListener("online",check);setInterval(check,30000);setInterval(applyUpdate,1000);
 }
-$("profileUpdate").onclick=async()=>{if(cloud||v)return;updateNotice("Buscando actualizaciones…");try{await registration?.update();applyUpdate();if(!updatePending&&!controllerChanged){updateNotice("Abriendo la versión publicada…");const url=new URL("./latest.html",location.href);url.searchParams.set("check",Date.now().toString(36));location.assign(url.href)}}catch{updateNotice("No se pudo comprobar. Revisa tu conexión.")}};
+$("profileUpdate").onclick=async()=>{if(!safeToReload()){updateNotice("Termina lo que estás haciendo antes de actualizar.");return}updateNotice("Buscando actualizaciones…");try{await registration?.update();applyUpdate();if(!updatePending&&!controllerChanged){updateNotice("Abriendo la versión publicada…");const url=new URL("./latest.html",location.href);url.searchParams.set("check",Date.now().toString(36));location.assign(url.href)}}catch{updateNotice("No se pudo comprobar. Revisa tu conexión.")}};
 $("profileVersion").textContent="Versión "+APP_VERSION+(APP_BUILD==="dev"?"":" · "+APP_BUILD.slice(0,6));
 $("releaseClose").onclick=()=>$("releaseDialog").close();
 if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Actualizado · versión "+APP_VERSION);setTimeout(()=>{if(!updatePending&&!controllerChanged)updateNotice("")},5500)}
