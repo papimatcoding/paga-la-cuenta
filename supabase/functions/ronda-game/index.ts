@@ -14,6 +14,21 @@ async function db(path,method="GET",body=null,prefer=null){
  if(!r.ok){console.error("database status",r.status);fault("DATABASE_ERROR")}
  const t=await r.text();return t?JSON.parse(t):null;
 }
+// Resolve cosmetic IDs from authenticated server-owned records, never from client commands.
+async function resolveBacks(room){
+ const users=room.members.map(m=>String(m.userId||"")).filter(u=>/^acct:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(u)).map(u=>u.slice(5));
+ if(!users.length)return;
+ try{
+  const query="user_id=in.("+users.join(",")+")";
+  const [loadouts,inventory]=await Promise.all([db("ronda_loadout?"+query+"&kind=eq.back&select=user_id,item_id"),db("ronda_inventory?"+query+"&select=user_id,item_id")]);
+  for(const m of room.members){
+   if(m.bot)continue;
+   const uid=String(m.userId||"").slice(5);
+   const item=loadouts.find(x=>x.user_id===uid)?.item_id;
+   m.back=/^back_(indigo|sakura|koi|dragon)$/.test(item||"")&&inventory.some(x=>x.user_id===uid&&x.item_id===item)?item:"back_classic";
+  }
+ }catch(e){console.warn("cosmetic lookup unavailable");}
+}
 async function guestId(token){
  if(!/^[a-f0-9]{64}$/.test(token||""))fault("AUTH_REQUIRED");
  const bytes=new TextEncoder().encode(token);
@@ -53,6 +68,7 @@ Deno.serve(async req=>{
   const user=account?"acct:"+account:await guestId(req.headers.get("x-ronda-guest"));
   if(b.type==="create"){
    for(let i=0;i<3;i++){const code=randomCode(),r=createRoom(user,code,b.name,Date.now(),b.config);
+    await resolveBacks(r);
     if(await db("rpc/ronda_create_room","POST",{p_code:code,p_owner:user,p_state:r}))return reply(snapshot(r,user))}
    fault("ROOM_LIMIT");
   }
@@ -71,6 +87,7 @@ Deno.serve(async req=>{
    b.version=r.version;
   }
   const next=transition(r,user,b);
+  if(["join","start","rematch","return_lobby"].includes(b.type))await resolveBacks(next);
   const updated=await db("ronda_rooms?code=eq."+code+"&version=eq."+r.version,"PATCH",{state:next,version:next.version,updated_at:new Date().toISOString()},"return=representation");
   if(!updated?.length)fault("STALE_ROOM");
   if(b.type==="leave"||b.type==="close")return reply({left:true});
