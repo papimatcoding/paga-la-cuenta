@@ -16,6 +16,7 @@ async function db(path,method="GET",body=null,prefer=null){
 }
 // Resolve cosmetic IDs from authenticated server-owned records, never from client commands.
 async function resolveBacks(room){
+ for(const m of room.members)m.back="back_classic";
  const users=room.members.map(m=>String(m.userId||"")).filter(u=>/^acct:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(u)).map(u=>u.slice(5));
  if(!users.length)return;
  try{
