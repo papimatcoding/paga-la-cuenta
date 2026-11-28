@@ -249,7 +249,7 @@ body:has(#game:not(.hidden)) header{flex-shrink:0;gap:8px}
 .invite-sheet-footer button{font-size:12px;min-height:44px;padding:8px 6px}
 #appNav .nav-tab{align-content:center;justify-items:center;min-height:51px;line-height:1.15}
 #appNav .nav-symbol{flex:none}
-@media(min-width:900px){#game .players{display:grid;grid-template-columns:repeat(var(--seats,3),minmax(0,1fr))}#game .hand .card{flex-basis:min(122px,calc((100% - (var(--cards,5) - 1)*6px)/var(--cards,5)));width:auto}#game .hand{justify-content:safe center}}
+@media(min-width:900px){#game .players{display:grid;grid-template-columns:repeat(var(--seats,3),minmax(0,1fr))}#game .hand .card{flex-basis:clamp(72px,9vw,122px);width:auto}#game .hand{justify-content:safe center}}
 @media(max-width:899px){
  :root{--hud-gap:4px}
  body:has(#game:not(.hidden)) main{padding:5px}
