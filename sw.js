@@ -19,7 +19,7 @@ self.addEventListener("install",event=>event.waitUntil((async()=>{
  try{await cache.addAll(assets.map(url=>new Request(url,{cache:"reload"})));await cache.put(index,shell)}
  catch(e){await caches.delete(CACHE);throw e}
 })()));
-self.addEventListener("message",event=>{if(event.data?.type==="ACTIVATE_UPDATE")event.waitUntil(self.skipWaiting())});
+self.addEventListener("message",event=>{if(event.data?.type==="GET_BUILD")event.ports[0]?.postMessage({build:BUILD});if(event.data?.type==="ACTIVATE_UPDATE")event.waitUntil(self.skipWaiting())});
 self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",event=>{
  const req=event.request,u=new URL(req.url);
