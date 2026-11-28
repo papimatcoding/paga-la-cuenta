@@ -41,8 +41,30 @@ with sync_playwright() as pw:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
+        expect(page.locator("#appNav")).to_be_visible()
+        expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
+        page.screenshot(path=str(out / f"{width}x{height}-home.png"))
+        for key in ("cards","friends","progress","profile"):
+            page.locator("#nav-"+key).click()
+            expect(page.locator("#nav-"+key)).to_have_attribute("aria-current","page")
+            expect(page.locator("#lobby")).not_to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+3")
+            assert page.evaluate("document.getElementById('appNav').getBoundingClientRect().bottom <= innerHeight+2")
+            if key=="cards":
+                expect(page.locator("#libraryGrid .catalog-card")).to_have_count(37)
+                page.locator("#libraryFilters button").filter(has_text="Carne").click()
+                expect(page.locator("#libraryGrid .catalog-card")).to_have_count(8)
+                page.locator("#libraryFilters button").filter(has_text="Todas").click()
+                expect(page.locator("#libraryGrid .catalog-card")).to_have_count(37)
+            else:
+                expect(page.locator("#socialDialog")).to_be_visible()
+                expect(page.locator("#authEmail")).to_be_visible()
+            page.screenshot(path=str(out / f"{width}x{height}-{key}.png"))
+        page.locator("#nav-play").click()
+        expect(page.locator("#lobby")).to_be_visible()
         expect(page.locator("#solo")).to_be_visible()
         page.locator("#solo").click()
+        expect(page.locator("#appNav")).not_to_be_visible()
         expect(page.locator("#hand .card").first).to_be_visible()
         # Freeze offline simulation and set an actual legal test state.
         page.evaluate("""() => {clearTimeout(botTimer); botPaused=true; s.turn=0;
@@ -58,6 +80,10 @@ with sync_playwright() as pw:
         page.locator("#board .pile").first.click()
         expect(page.locator("#tableDialog")).to_be_visible()
         page.locator("#tableDialogClose").click()
+        expect(page.locator("#appNav")).not_to_be_visible()
+        page.evaluate("leaveRoom(false)")
+        expect(page.locator("#appNav")).to_be_visible()
+        expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
         assert not errors, errors
         context.close()
     browser.close()
