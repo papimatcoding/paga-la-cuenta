@@ -1,0 +1,65 @@
+"""Exercise two actual static releases and the service-worker lifecycle locally."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from functools import partial
+from threading import Thread
+from playwright.sync_api import sync_playwright, expect
+import subprocess, sys, re
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    subprocess.run([sys.executable, "tools/build_release.py", tmp], check=True)
+    subprocess.run([sys.executable, "tools/build_icons.py", tmp], check=True)
+    worker = (root/"sw.js").read_text()
+    first = re.search(r'const BUILD="([^"]+)"',worker).group(1)
+    original_title = re.search(r"<title>(.*?)</title>",(root/"index.html").read_text()).group(1)
+    srv = ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=tmp))
+    Thread(target=srv.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            ctx = browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+            ctx.add_init_script("localStorage.setItem('rondaTips','0');localStorage.setItem('rondaSound','0')")
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror",lambda e: errors.append(str(e)))
+            page.goto(f"http://127.0.0.1:{srv.server_port}/")
+            page.wait_for_function("!!navigator.serviceWorker.controller",timeout=30000)
+            expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
+            page.evaluate("localStorage.setItem('rondaUpdateQa','retained')")
+            page.locator("#solo").click()
+            expect(page.locator("#game")).to_be_visible()
+            # Simulate another Pages deployment with a distinct build ID.
+            next_build = first+"-qa"
+            title = original_title+" QA"
+            html = (root/"index.html").read_text().replace(first,next_build).replace(original_title,title)
+            (root/"index.html").write_text(html)
+            (root/"sw.js").write_text(worker.replace(first,next_build))
+            page.evaluate("navigator.serviceWorker.getRegistration().then(r=>r.update()).then(()=>true)")
+            page.wait_for_function("navigator.serviceWorker.getRegistration().then(r=>!!r.waiting)",timeout=30000)
+            page.wait_for_timeout(1200)
+            assert page.title()==original_title
+            expect(page.locator("#game")).to_be_visible()
+            page.evaluate("leaveRoom(false)")
+            expect(page).to_have_title(title,timeout=20000)
+            assert page.evaluate("localStorage.getItem('rondaUpdateQa')")=="retained"
+            page.wait_for_function("!!navigator.serviceWorker.controller",timeout=30000)
+            ctx.set_offline(True)
+            page.reload()
+            expect(page).to_have_title(title)
+            expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
+            page.locator("#solo").click()
+            expect(page.locator("#hand .card").first).to_be_visible()
+            assert not errors, errors
+            print("PASS: new release installed without interrupting practice; auto reload on exit; preserved storage; updated offline play.")
+            browser.close()
+    finally:
+        srv.shutdown()
