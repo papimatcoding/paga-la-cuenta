@@ -30,7 +30,7 @@ function render(){
  let p=data?.profile,logged=!!session,ready=!!identity(),n=data?.friends?.filter(x=>x.incoming&&x.status==="pending").length||0,inv=data?.invites?.length||0;
  $("socialEntryName").textContent=ready?p.display_name:"Tu perfil";
  $("socialEntrySub").textContent=ready?"@"+p.handle+" · Nivel "+(1+Math.floor((data.stats?.xp||0)/250)):"Cuenta opcional · juega como invitado";
- $("socialEntryAvatar").replaceChildren(avatar(p?.avatar));
+ $("socialEntryAvatar").replaceChildren(avatar(p?.avatar));$("passportIdentity").classList.toggle("hidden",!ready);$("passportAvatar").replaceChildren(avatar(ready?p.avatar:undefined));$("passportName").textContent=ready?p.display_name:"";$("passportHandle").textContent=ready?"@"+p.handle:"";
  $("socialCount").textContent=n+inv?String(n+inv):"";$("socialCount").classList.toggle("hidden",n+inv===0);$("navSocialCount").textContent=String(n+inv);$("navSocialCount").classList.toggle("hidden",n+inv===0);
  $("socialAuth").classList.toggle("hidden",logged||currentPage==="progress");
  $("socialBody").classList.toggle("hidden",!logged);
@@ -63,7 +63,7 @@ function render(){
 }
 async function refresh(announce=true){if(!session||busy||overviewBusy)return;overviewBusy=true;let revision=socialRevision,uid=session.user_id;try{let result=await request({type:"overview"});if(revision!==socialRevision||!session||session.user_id!==uid)return;data=result;if(result.profile?.user_id&&!session.user_id){session.user_id=result.profile.user_id;save(session)}render();if(announce)showMessage("")}catch(e){if(revision===socialRevision&&announce)showMessage(errorText(e));}finally{overviewBusy=false}}
 async function command(c,announce=true){if(busy)return false;busy=true;socialRevision++;try{let d=await request(c);if(c.type==="search"){let box=$("searchResult");box.replaceChildren();if(d.profile){let actions=showPerson(box,d.profile);button(actions,"Añadir",()=>command({type:"request",target:d.profile.user_id}),"")}else row(box,"p","No hemos encontrado ese usuario.","social-empty")}else{data=d;$("profileForm").dataset.edited="";render()}if(announce)showMessage(c.type==="invite"?"Invitación enviada.":c.type==="request"?"Solicitud enviada.":"");return true}catch(e){showMessage(errorText(e));return false}finally{busy=false}}
-const pageTitles={profile:["Perfil","Tu identidad en La Última Ronda."],friends:["Amigos","Tu mesa empieza aquí."],progress:["Progreso","Cada partida cuenta."]};
+const pageTitles={profile:["Pasaporte","Tu identidad y tus preferencias."],friends:["Amigos","Comparte mesa con tus compañeros."],progress:["Mi viaje","Cada partida te acerca al siguiente destino."]};
 function showPage(page){
  if(!["play","cards","profile","friends","progress"].includes(page))page="play";
  if(v&&!$("game").classList.contains("hidden"))return;
@@ -229,7 +229,7 @@ function renderProgress(){
  $("equippedTitle").classList.toggle("hidden",!d);
  const frame=equipped("frame"),back=equipped("back"),title=equipped("title");
  let homeAvatar=$("socialEntryAvatar").querySelector(".social-avatar");
- if(homeAvatar){if(frame)homeAvatar.dataset.cosmeticFrame=frame.id;else delete homeAvatar.dataset.cosmeticFrame}
+ for(const av of [homeAvatar,$("passportAvatar").querySelector(".social-avatar")])if(av){if(frame)av.dataset.cosmeticFrame=frame.id;else delete av.dataset.cosmeticFrame} $("passportTitle").textContent=d?(title?.name||"Comensal")+" · Nivel "+d.level:"";
  if(back)document.body.dataset.cosmeticBack=back.id;else delete document.body.dataset.cosmeticBack;
  if(!d){for(const id of ["missionList","collectionGrid","shopGrid","packOffer","leagueHero","rankingList","restaurantList"]){$(id).replaceChildren();row($(id),"p",identity()?"Cargando…":"Inicia sesión para consultar este apartado.","social-empty")}return}
  $("homeCoinValue").textContent=d.balance;$("progressCoins").textContent=d.balance;
