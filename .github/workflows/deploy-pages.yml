@@ -11,7 +11,30 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  local-qa:
+    name: Pre-deployment rules, browser and update checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node tests/rules-regression.cjs
+      - run: python -m pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser_smoke.py
+      - run: python tests/pwa_update.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pre-deploy-browser-qa
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   deploy:
+    needs: local-qa
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -45,11 +68,6 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
-      - run: python tools/build_icons.py .
-      - run: python tests/browser_smoke.py
-      - name: PWA update lifecycle
-        if: always()
-        run: python tests/pwa_update.py
       - name: Live two-client lobby check
         if: always()
         run: python tests/online_smoke.py
