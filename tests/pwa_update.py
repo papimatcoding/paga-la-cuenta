@@ -73,6 +73,10 @@ with TemporaryDirectory() as tmp:
             assert page.locator("#rondaTheme").count()==1 and page.locator("#rondaSocial").count()==1
             assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--qa-build-marker').trim()")== "updated"
             page.screenshot(path=str(results/"first-frame-after-update.png"))
+            # Version 8.4.2 supplied a timestamp and persisted the real build in storage.
+            page.evaluate("build => sessionStorage.setItem('rondaExpectedBuild', build)", next_build)
+            page.goto(f"http://127.0.0.1:{srv.server_port}/?updated=qa42time")
+            expect(page.locator("#updateStatus")).to_contain_text("Actualizado")
             ctx.set_offline(True)
             page.reload()
             expect(page).to_have_title(title)

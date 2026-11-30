@@ -454,7 +454,8 @@ document.addEventListener("visibilitychange",()=>{checkUpdates();if(!document.hi
 $("profileUpdate").onclick=openUpdate;$("updateOpen").onclick=openUpdate;$("releaseApply").onclick=installRelease;$("releaseClose").onclick=()=>$("releaseDialog").close();
 $("profileVersion").textContent="Versión "+APP_VERSION+(APP_BUILD==="dev"?"":" · "+APP_BUILD.slice(0,6));
 const arrival=new URL(location.href);
-const expectedBuild=arrival.searchParams.get("updated")||sessionStorage.getItem("rondaExpectedBuild");
+const updateMarker=arrival.searchParams.get("updated");
+const expectedBuild=/^[a-f0-9]{16}$/.test(updateMarker||"")?updateMarker:sessionStorage.getItem("rondaExpectedBuild");
 if(expectedBuild){
  try{sessionStorage.removeItem("rondaExpectedBuild")}catch{}
  arrival.searchParams.delete("updated");
