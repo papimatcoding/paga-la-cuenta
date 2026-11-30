@@ -424,18 +424,22 @@ async function installRelease(){
    const controller=navigator.serviceWorker.controller,active=await workerInfo(controller);
    if(matchBuild(active,target)){activated=true;break}
    const waiting=registration.waiting,info=await workerInfo(waiting);
-   if(waiting&&matchBuild(info,target)&&!requested){
+   if(waiting&&waiting===registration.waiting&&matchBuild(info,target)&&!requested){
+    if(!safeToReload())throw Error("busy");
     $("releaseState").textContent="Versión verificada. Activando…";
     waiting.postMessage({type:"ACTIVATE_UPDATE",build:target.build});requested=true;
    }
    await pause(350);
   }
   if(!activated)throw Error("timeout");
+  const controller=navigator.serviceWorker.controller;
+  if(!matchBuild(await workerInfo(controller),target)||controller!==navigator.serviceWorker.controller)throw Error("worker");
   if(!safeToReload())throw Error("busy");
-  if(applying)return;applying=true;
-  sessionStorage.setItem("rondaExpectedBuild",target.build);
+  if(applying)return;
+  try{sessionStorage.setItem("rondaExpectedBuild",target.build)}catch{}
+  applying=true;
   // A single navigation, controlled by the verified new worker's precached shell.
-  const next=new URL("./",location.href);next.search=location.search;next.hash=location.hash;next.searchParams.delete("build");next.searchParams.delete("t");next.searchParams.delete("check");next.searchParams.set("updated",Date.now().toString(36));location.replace(next.href);
+  const next=new URL("./",location.href);next.search=location.search;next.hash=location.hash;next.searchParams.delete("build");next.searchParams.delete("t");next.searchParams.delete("check");next.searchParams.set("updated",target.build);location.replace(next.href);
  }catch(e){$("releaseState").textContent=e.message==="busy"?"Guarda tus cambios y vuelve a intentarlo.":"No se pudo activar la versión verificada. Tu progreso y la versión actual se conservan. Inténtalo otra vez."}
  finally{installingUpdate=false;await inspectWorkers();paintUpdate()}
 }
@@ -449,9 +453,13 @@ function checkUpdates(){if(!document.hidden){registration?.update().catch(()=>{}
 document.addEventListener("visibilitychange",()=>{checkUpdates();if(!document.hidden)refreshPush()});window.addEventListener("online",()=>{checkUpdates();refreshPush()});setInterval(checkUpdates,60000);
 $("profileUpdate").onclick=openUpdate;$("updateOpen").onclick=openUpdate;$("releaseApply").onclick=installRelease;$("releaseClose").onclick=()=>$("releaseDialog").close();
 $("profileVersion").textContent="Versión "+APP_VERSION+(APP_BUILD==="dev"?"":" · "+APP_BUILD.slice(0,6));
-const expectedBuild=sessionStorage.getItem("rondaExpectedBuild");
+const arrival=new URL(location.href);
+const expectedBuild=arrival.searchParams.get("updated")||sessionStorage.getItem("rondaExpectedBuild");
 if(expectedBuild){
- sessionStorage.removeItem("rondaExpectedBuild");
+ try{sessionStorage.removeItem("rondaExpectedBuild")}catch{}
+ arrival.searchParams.delete("updated");
+ history.replaceState(history.state,"",arrival.href);
+ document.querySelector("main").scrollTop=0;
  updateNotice(expectedBuild===APP_BUILD?"Actualizado · versión "+APP_VERSION:"La nueva versión no se cargó. Vuelve a comprobar actualizaciones.");
  setTimeout(()=>updateNotice(""),6000);
 }else if(sessionStorage.getItem("rondaUpdated")==="1"){sessionStorage.removeItem("rondaUpdated");updateNotice("Versión abierta · "+APP_VERSION);setTimeout(()=>updateNotice(""),5000)}

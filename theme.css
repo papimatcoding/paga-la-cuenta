@@ -515,3 +515,16 @@ body:has(#game.hidden) .progress-nav button[aria-pressed=true]{outline:1px solid
 @media (max-height: 500px) and (orientation: landscape) {
  #lobby:not(.hidden) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: "hero desk" "social desk" "install desk"; max-width: 790px; column-gap: 16px; }
 }
+
+/* Shared panel hierarchy across the collection, profile and room flow. */
+.screen-heading h2, .social-head h2, .room-heading h2 { font-size: clamp(24px, 5vw, 36px); }
+.library-filters button, .room-invite-actions button, .room-play-actions button,
+.invite-sheet-footer button { min-height: 44px; }
+.social-search, .friend-search, .room-heading { min-width: 0; }
+.social-shell .section-label h3 { font-size: clamp(19px, 4vw, 24px); }
+.progress-wallet, #lobby #waiting, .invite-sheet {
+ border-radius: 14px;
+}
+#releaseDialog .release-actions button, #releaseApply { min-height: 44px; }
+#game .paid-ticket .ticket-breakdown > div { font-size: 13px; }
+#game .paid-ticket .ticket-payments > small { font-size: 11px; }
