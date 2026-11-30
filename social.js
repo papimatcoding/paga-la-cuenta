@@ -63,7 +63,16 @@ function render(){
  updateResume();roomChanged();renderProgress();if(identity()&&progressUser!==identity()&&!progressBusy)loadProgress();
 }
 async function refresh(announce=true){if(!session||busy||overviewBusy)return;overviewBusy=true;let revision=socialRevision,uid=session.user_id;try{let result=await request({type:"overview"});if(revision!==socialRevision||!session||session.user_id!==uid)return;data=result;if(result.profile?.user_id&&!session.user_id){session.user_id=result.profile.user_id;save(session)}render();if(announce)showMessage("")}catch(e){if(revision===socialRevision&&announce)showMessage(errorText(e));}finally{overviewBusy=false}}
-async function command(c,announce=true){if(busy)return false;busy=true;socialRevision++;try{let d=await request(c);if(c.type==="search"){let box=$("searchResult");box.replaceChildren();if(d.profile){let actions=showPerson(box,d.profile);button(actions,"Añadir",()=>command({type:"request",target:d.profile.user_id}),"")}else row(box,"p","No hemos encontrado ese usuario.","social-empty")}else{data=d;$("profileForm").dataset.edited="";render()}if(announce)showMessage(c.type==="invite"?"Invitación enviada.":c.type==="request"?"Solicitud enviada.":"");return true}catch(e){showMessage(errorText(e));return false}finally{busy=false}}
+async function command(c,announce=true){if(busy)return false;busy=true;socialRevision++;try{let d=await request(c);if(c.type==="search"){let box=$("searchResult");box.replaceChildren();if(d.profile){let actions=showPerson(box,d.profile);const target=d.profile.user_id,relationship=data?.friends?.find(friend=>friend.user_id===target);
+ const action=relationship?.incoming&&relationship.status==="pending"?"accept":"request";
+ const label=target===identity()?"Tu perfil":relationship?.status==="accepted"?"Ya sois amigos":action==="accept"?"Aceptar solicitud":relationship?"Solicitud enviada":"Añadir amigo";
+ const control=button(actions,label,async()=>{
+  control.disabled=true;
+  const ok=await command({type:action,target});
+  control.disabled=ok;
+  if(ok)control.textContent=action==="accept"?"Ya sois amigos":"Solicitud enviada";
+ },"");
+ control.disabled=target===identity()||!!relationship&&action!=="accept"}else row(box,"p","No hemos encontrado ese usuario.","social-empty")}else{data=d;$("profileForm").dataset.edited="";render()}if(announce)showMessage(c.type==="invite"?"Invitación enviada.":c.type==="request"?"Solicitud enviada.":c.type==="accept"?"Solicitud aceptada.":"");return true}catch(e){showMessage(errorText(e));return false}finally{busy=false}}
 const pageTitles={profile:["Pasaporte","Tu identidad y tus preferencias."],friends:["Amigos","Comparte mesa con tus compañeros."],progress:["Mi viaje","Cada partida te acerca al siguiente destino."]};
 function showPage(page){
  if(!["play","cards","profile","friends","progress"].includes(page))page="play";
@@ -364,13 +373,17 @@ function paintUpdate(){
  $("updateBanner").classList.toggle("hidden",!available);
  $("updateBannerTitle").textContent="Actualización disponible";
  $("updateBannerDetail").textContent=newerRelease()?"Versión "+remoteRelease.version:"Nueva versión preparada";
- $("updateOpen").disabled=installingUpdate;
+ const transferring=installingUpdate||applying;
+ $("updateOpen").disabled=transferring;
+ $("profileUpdate").disabled=transferring;
+ $("releaseClose").disabled=transferring;
+ $("releaseDialog").setAttribute("aria-busy",String(transferring));
  $("releaseTitle").textContent=available?"Nueva versión disponible":"Actualizaciones";
  $("releaseVersion").textContent="Instalada: "+APP_VERSION+(newerRelease()?" · Nueva: "+remoteRelease.version:"");
  $("releaseNotes").replaceChildren();
  if(newerRelease())for(const note of remoteRelease.notes)row($("releaseNotes"),"p",note);
- $("releaseApply").textContent=installingUpdate?"Actualizando…":available?"Actualizar ahora":"Comprobar de nuevo";
- $("releaseApply").disabled=installingUpdate||checkingUpdate;
+ $("releaseApply").textContent=transferring?"Actualizando…":checkingUpdate?"Comprobando…":available?"Actualizar ahora":"Comprobar de nuevo";
+ $("releaseApply").disabled=transferring||checkingUpdate;
 }
 function workerInfo(worker){
  if(!worker)return Promise.resolve(null);
@@ -408,7 +421,7 @@ function watchWorker(worker){if(!worker)return;worker.addEventListener("statecha
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function matchBuild(info,target){return !!info&&info.build===target.build&&(!target.sha256||info.sha256===target.sha256)}
 async function installRelease(){
- if(installingUpdate)return;
+ if(installingUpdate||applying)return;
  if(!knownUpdate()){await checkRelease(true);return}
  if(!safeToReload()){$("releaseState").textContent="Termina la partida o guarda tus cambios antes de actualizar.";return}
  installingUpdate=true;paintUpdate();$("releaseState").textContent="Descargando y verificando…";
@@ -440,7 +453,7 @@ async function installRelease(){
   applying=true;
   // A single navigation, controlled by the verified new worker's precached shell.
   const next=new URL("./",location.href);next.search=location.search;next.hash=location.hash;next.searchParams.delete("build");next.searchParams.delete("t");next.searchParams.delete("check");next.searchParams.set("updated",target.build);location.replace(next.href);
- }catch(e){$("releaseState").textContent=e.message==="busy"?"Guarda tus cambios y vuelve a intentarlo.":"No se pudo activar la versión verificada. Tu progreso y la versión actual se conservan. Inténtalo otra vez."}
+ }catch(e){applying=false;$("releaseState").textContent=e.message==="busy"?"Guarda tus cambios y vuelve a intentarlo.":"No se pudo activar la versión verificada. Tu progreso y la versión actual se conservan. Inténtalo otra vez."}
  finally{installingUpdate=false;await inspectWorkers();paintUpdate()}
 }
 $("releaseDialog").addEventListener("cancel",event=>{if(installingUpdate||applying)event.preventDefault()});
