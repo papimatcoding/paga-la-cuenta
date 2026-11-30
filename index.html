@@ -472,7 +472,10 @@ function refinedDish(c){
  }else return "";
  return '<svg viewBox="0 0 96 80" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="48" cy="39" r="35" fill="#fff8e7" opacity=".6"/><circle cx="48" cy="39" r="32" fill="none" stroke="#a58a61" stroke-dasharray="1 4" opacity=".45"/>'+d+'</svg>'
 }
-function art(c){let key=[c.t,c.cat,c.name].join("|");if(!artCache.has(key))artCache.set(key,c.t==="tapa"?(refinedDish(c)||foodIllustration(c)||oldArt(c)):oldArt(c));return artCache.get(key)}
+function art(c){let key=[c.t,c.cat,c.name].join("|");if(!artCache.has(key)){
+ const svg=c.t==="tapa"?(refinedDish(c)||foodIllustration(c)||oldArt(c)):oldArt(c);
+ artCache.set(key,svg.replace("<svg ","<svg class=\"card-illustration\" preserveAspectRatio=\"xMidYMid meet\" "));
+}return artCache.get(key)}
 const categoryLabels={carne:"Carne",pescado:"Pescado",vegetal:"Vegetal",vino:"Sake",special:"Especial"};
 const categoryMarks={carne:"▲",pescado:"●",vegetal:"◆",vino:"▰",special:"✦"};
 function cardCategory(c){return c.t==="tapa"?c.cat:c.t==="vino"?"vino":"special"}

@@ -528,3 +528,21 @@ body:has(#game.hidden) .progress-nav button[aria-pressed=true]{outline:1px solid
 #releaseDialog .release-actions button, #releaseApply { min-height: 44px; }
 #game .paid-ticket .ticket-breakdown > div { font-size: 13px; }
 #game .paid-ticket .ticket-payments > small { font-size: 11px; }
+
+/* A shared stage for the existing dish and special-card illustrations. */
+.card-illustration { display: block; overflow: hidden; }
+.catalog-face .card-illustration, #game .cardart .card-illustration {
+ object-fit: contain;
+ filter: drop-shadow(0 2px 1px #34291e26);
+}
+#searchResult .social-person {
+ background: #203d34;
+ border: 1px solid #6b816e;
+ border-radius: 12px;
+ padding: 10px 12px;
+ margin-top: 6px;
+}
+#searchResult .social-person-actions button { min-height: 44px; }
+#searchResult .social-person-actions button:disabled { opacity: 1; background: #344c42; color: #f3ead1; }
+#releaseDialog #releaseApply { width: 100%; }
+#releaseDialog[aria-busy="true"] #releaseApply { opacity: .8; }

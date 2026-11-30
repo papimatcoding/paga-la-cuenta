@@ -443,6 +443,7 @@ async function installRelease(){
  }catch(e){$("releaseState").textContent=e.message==="busy"?"Guarda tus cambios y vuelve a intentarlo.":"No se pudo activar la versión verificada. Tu progreso y la versión actual se conservan. Inténtalo otra vez."}
  finally{installingUpdate=false;await inspectWorkers();paintUpdate()}
 }
+$("releaseDialog").addEventListener("cancel",event=>{if(installingUpdate||applying)event.preventDefault()});
 function openUpdate(){if(!$("releaseDialog").open)$("releaseDialog").showModal();paintUpdate();checkRelease(true)}
 if("serviceWorker" in navigator&&window.isSecureContext){
  navigator.serviceWorker.addEventListener("controllerchange",()=>{inspectWorkers();checkRelease();refreshPush()});
