@@ -263,9 +263,8 @@ function dailyKey(suffix){return "rondaDaily:"+String(identity()||"guest")+":"+s
 function storageGet(k){try{return localStorage.getItem(k)}catch{return null}}
 function storagePut(k,v){try{localStorage.setItem(k,v)}catch{}}
 function markDailySeen(){if(progressData?.day_key&&identity())storagePut(dailyKey("seen"),progressData.day_key)}
-function nativeNoticesEnabled(){return "Notification" in window&&Notification.permission==="granted"&&storageGet("rondaDailyNative")==="1"}
 const pushURL=CLOUD_URL.replace(/\/ronda-game$/,"/ronda-push");
-let pushReg=null,pushSub=null,pushKey=null,pushWork=false,pushCheck=false,pushMessage="";
+let pushReg=null,pushSub=null,pushKey=null,pushWork=false,pushCheck=false,pushMessage="",pushSetupError="";
 const pushSupported=()=>window.isSecureContext&&"Notification" in window&&"serviceWorker" in navigator&&"PushManager" in window;
 const pushEnabled=()=>!!(pushSub&&identity()&&storageGet("rondaPushOwner")===identity()&&Notification.permission==="granted");
 async function pushCall(body){
@@ -276,22 +275,21 @@ async function pushCall(body){
 }
 function paintPush(){
  const b=$("pushToggle"),test=$("pushTest"),info=$("pushInfo"),supported=pushSupported(),enabled=supported&&pushEnabled();
- b.setAttribute("aria-pressed",String(enabled));b.textContent=enabled?"Desactivar avisos con la app cerrada":"Activar avisos con la app cerrada";
+ b.setAttribute("aria-pressed",String(enabled));b.textContent=enabled?"Desactivar notificaciones":"Activar notificaciones";
  b.disabled=!supported||pushWork||!identity()||!pushReg||(!enabled&&!pushKey)||Notification.permission==="denied";
  test.disabled=!enabled||pushWork;
- info.textContent=pushMessage||(!supported?"Tu navegador no admite Web Push. En iPhone, instala el juego en la pantalla de inicio.":!identity()?"Inicia sesión con tu perfil para activar avisos en este dispositivo.":Notification.permission==="denied"?"Permiso bloqueado: revisa los ajustes del navegador.":enabled?"Avisos activos en este dispositivo, incluso con la app cerrada (según el sistema).":!pushReg||!pushKey?"Preparando el servicio de avisos…":"Recibe nuevas versiones, renovación diaria y recompensas pendientes, incluso con la app cerrada.");
+ info.textContent=pushMessage||pushSetupError||(!supported?"Tu navegador no admite Web Push. En iPhone, instala el juego en la pantalla de inicio.":!identity()?"Inicia sesión con tu perfil para activar avisos en este dispositivo.":Notification.permission==="denied"?"Permiso bloqueado: revisa los ajustes del navegador.":enabled?"Avisos activos en este dispositivo, incluso con la app cerrada (según el sistema).":!pushReg?"Esperando a que se active el servicio de avisos. Prueba con conexión.":!pushKey?"Obteniendo la configuración de avisos…":"Recibe nuevas versiones, renovación diaria y recompensas pendientes, incluso con la app cerrada.");
 }
 async function refreshPush(){
  if(pushCheck||pushWork||!pushSupported()){paintPush();return}pushCheck=true;
+ pushSetupError="";
  try{
   const reg=await navigator.serviceWorker.getRegistration();
-  const active=await workerInfo(reg?.active);
-  pushReg=active?.build===APP_BUILD?reg:null;
+  pushReg=reg?.active?.state==="activated"&&reg.pushManager?reg:null;
   pushSub=pushReg?await pushReg.pushManager.getSubscription():null;
   if(pushReg&&!pushSub)storagePut("rondaPushOwner","");
   if(identity()&&pushReg&&!pushKey){const d=await pushCall({action:"key"});if(!/^[A-Za-z0-9_-]{87}$/.test(d.publicKey||""))throw Error("KEY");pushKey=d.publicKey}
-  if(pushMessage==="No se pudo preparar el servicio de avisos. Reabre la app o revisa tu conexión.")pushMessage="";
- }catch{pushMessage="No se pudo preparar el servicio de avisos. Reabre la app o revisa tu conexión."}
+ }catch(e){pushSetupError=e.message==="AUTH"?"Vuelve a iniciar sesión con un correo confirmado.":"El servicio de avisos no responde. Comprueba la conexión y vuelve a abrir este panel."}
  finally{pushCheck=false;paintPush()}
 }
 function keyBytes(key){return Uint8Array.from(atob(key.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-key.length%4)%4)),c=>c.charCodeAt(0))}
@@ -310,35 +308,26 @@ async function togglePush(){
  try{
   if(pushEnabled()){await disablePush();pushMessage="Avisos con la app cerrada desactivados."}
   else{
-   const uid=identity();let sub=pushSub;
+   const uid=identity();
+   if(Notification.permission!=="granted"&&await Notification.requestPermission()!=="granted")throw Error("PERMISSION");
+   if(identity()!==uid)throw Error("AUTH");
+   let sub=pushSub;
    if(sub&&storageGet("rondaPushOwner")&&storageGet("rondaPushOwner")!==uid){await disablePush();sub=null}
    if(!sub)sub=await pushReg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(pushKey)});
    try{if(identity()!==uid)throw Error("AUTH");await pushCall({action:"subscribe",subscription:sub.toJSON(),build:APP_BUILD});if(identity()!==uid)throw Error("AUTH")}
-   catch(e){try{await sub.unsubscribe()}catch{}throw e}
+   catch(e){try{await sub.unsubscribe()}catch{}pushSub=null;storagePut("rondaPushOwner","");throw e}
    pushSub=sub;storagePut("rondaPushOwner",uid);pushMessage="Avisos activados. Ya puedes enviar una notificación de prueba.";
   }
- }catch(e){pushMessage=Notification.permission==="denied"?"Has bloqueado las notificaciones. Puedes cambiarlo en los ajustes del navegador.":e.message==="DEVICE_LIMIT"?"Has alcanzado el límite de diez dispositivos.":"No se pudo cambiar la suscripción. Inténtalo de nuevo."}
+ }catch(e){pushMessage=Notification.permission==="denied"?"Has bloqueado las notificaciones. Puedes cambiarlo en los ajustes del navegador.":e.message==="DEVICE_LIMIT"?"Has alcanzado el límite de diez dispositivos.":e.message==="PERMISSION"?"Permite las notificaciones para activar los avisos.":e.message==="AUTH"?"Inicia sesión con un correo confirmado.":e.message==="KEYS"||e.message==="ENDPOINT"?"El servicio rechazó la suscripción de este navegador.":e.name==="NotAllowedError"?"El navegador bloqueó la suscripción. Revisa sus permisos y si el juego está instalado.":"No se pudo registrar el dispositivo. Comprueba la conexión e inténtalo de nuevo."}
  finally{pushWork=false;paintPush()}
 }
 async function testPush(){
  if(!pushEnabled()||pushWork)return;pushWork=true;pushMessage="";paintPush();
  try{await pushCall({action:"test",endpoint:pushSub.endpoint});pushMessage="Prueba aceptada por el servicio push. Comprueba las notificaciones del dispositivo."}
- catch(e){if(e.message==="NOT_SUBSCRIBED"){storagePut("rondaPushOwner","");pushMessage="La suscripción ha caducado. Vuelve a activarla."}else pushMessage=e.message==="WAIT"?"Espera un minuto entre pruebas.":"No se pudo enviar la prueba. Revisa la conexión y los permisos."}
+ catch(e){if(e.message==="NOT_SUBSCRIBED"||e.message==="EXPIRED"){storagePut("rondaPushOwner","");pushMessage="La suscripción ha caducado. Vuelve a activarla."}else pushMessage=e.message==="WAIT"?"Espera un minuto entre pruebas.":"No se pudo enviar la prueba. Revisa la conexión y los permisos."}
  finally{pushWork=false;paintPush()}
 }
 $("pushToggle").onclick=togglePush;$("pushTest").onclick=testPush;
-function paintNotifyToggle(){
- const supported="Notification" in window&&"serviceWorker" in navigator&&window.isSecureContext;
- const b=$("dailyNotifyToggle");b.disabled=!supported;b.setAttribute("aria-pressed",String(nativeNoticesEnabled()));
- b.textContent="Avisos con la app abierta: "+(nativeNoticesEnabled()?"sí":"no");
- $("dailyNotifyInfo").textContent=!supported?"Este navegador no admite avisos del dispositivo. Los avisos del juego siguen disponibles.":Notification.permission==="denied"?"Permiso bloqueado. Puedes cambiarlo en los ajustes del navegador.":"Avisos locales de misiones, recompensas y nuevas versiones. Para recibir avisos con la app cerrada, usa la opción de abajo.";
-}
-async function toggleDailyNotifications(){
- if(nativeNoticesEnabled()){storagePut("rondaDailyNative","0");paintNotifyToggle();return}
- if(!("Notification" in window))return;
- try{const permission=await Notification.requestPermission();storagePut("rondaDailyNative",permission==="granted"?"1":"0")}catch{storagePut("rondaDailyNative","0")}paintNotifyToggle();if(nativeNoticesEnabled())checkRelease();
-}
-let dailyNotificationPending="";
 function refreshDailyNotices(){
  const d=progressData,uid=identity(),valid=uid&&d&&progressUser===uid;
  const claims=valid?d.missions.filter(m=>!m.claimed&&m.current>=m.target):[];
@@ -349,17 +338,6 @@ function refreshDailyNotices(){
  notice.classList.toggle("hidden",!claims.length&&!fresh);
  $("dailyNoticeTitle").textContent=claims.length?"Recompensas por recoger":"Novedades de hoy";
  $("dailyNoticeDetail").textContent=claims.length?claims.length+" misiones completadas":fresh?"Nuevas ofertas y misiones diarias":"";
- if(!valid||!nativeNoticesEnabled()||!d.day_key||!("serviceWorker" in navigator)||pushEnabled())return;
- const signature=d.day_key+"|"+claims.map(m=>m.id).sort().join(",");
- const key=dailyKey("notified");
- if(storageGet(key)===signature)return;
- if(!fresh&&!claims.length){storagePut(key,signature);return}
- // Commit the notification signature only after successful delivery to the OS.
- if(dailyNotificationPending===signature)return;dailyNotificationPending=signature;
- navigator.serviceWorker.getRegistration().then(async reg=>{
-  if(!reg?.active)return;
-  await reg.showNotification("La Última Ronda",{body:claims.length?claims.length+" recompensa(s) listas para recoger.":"Han llegado nuevas misiones y ofertas del día.",icon:"./icons/icon-192.png",tag:"ronda-daily",data:{section:claims.length?"missions":"shop"}});storagePut(key,signature);
- }).catch(()=>{}).finally(()=>{if(dailyNotificationPending===signature)dailyNotificationPending=""});
 }
 function updateDailyCountdown(){
  const until=Date.parse(progressData?.daily_ends||"");
@@ -370,9 +348,8 @@ function updateDailyCountdown(){
  for(const id of ["missionCountdown","shopCountdown"])$(id).textContent=label;
  if(left===0&&identity()&&!v&&!cloud&&!progressBusy&&Date.now()-dailyRefreshAt>10000){dailyRefreshAt=Date.now();loadProgress(true)}
 }
-$("dailyNotifyToggle").onclick=toggleDailyNotifications;
 $("dailyNoticeOpen").onclick=()=>{showPage("progress");selectProgress(progressData?.missions?.some(m=>!m.claimed&&m.current>=m.target)?"missions":"shop")};
-paintNotifyToggle();setInterval(updateDailyCountdown,1000);
+setInterval(updateDailyCountdown,1000);
 
 const APP_VERSION=document.title.split("·").pop().trim(),APP_BUILD=document.querySelector('meta[name="ronda-build"]')?.content||"dev";
 
@@ -423,18 +400,11 @@ async function checkRelease(manual=false){
   if(!/^[a-f0-9]{16}$/.test(d.build)||!/^[0-9]+(?:\.[0-9]+){1,3}$/.test(d.version)||d.entry!=="latest.html"||!/^[a-f0-9]{64}$/.test(d.sha256)||!Array.isArray(d.notes))throw Error("manifest");
   remoteRelease={...d,notes:d.notes.filter(x=>typeof x==="string").slice(0,8).map(x=>x.slice(0,250))};
   await inspectWorkers();
-  await notifyRelease();
   if(manual)$("releaseState").textContent=knownUpdate()?"Lista para actualizar.":"Tienes la última versión.";
  }catch{if(manual)$("releaseState").textContent="No se pudo consultar la versión publicada. Revisa tu conexión."}
  finally{checkingUpdate=false;paintUpdate()}
 }
-async function notifyRelease(){
- if(!nativeNoticesEnabled()||!newerRelease()||!registration?.active||pushEnabled())return;
- const key="rondaNotifiedRelease",release=remoteRelease;
- if(storageGet(key)===release.build)return;
- try{await registration.showNotification("La Última Ronda · Nueva actualización",{body:"Ya está disponible la versión "+release.version+". Actualiza cuando termines la partida.",icon:"./icons/icon-192.png",tag:"ronda-release",data:{section:"update"}});storagePut(key,release.build)}catch{}
-}
-function watchWorker(worker){if(!worker)return;worker.addEventListener("statechange",()=>{if(["installed","activated","redundant"].includes(worker.state))inspectWorkers()})}
+function watchWorker(worker){if(!worker)return;worker.addEventListener("statechange",()=>{if(["installed","activated","redundant"].includes(worker.state))inspectWorkers();if(worker.state==="activated")refreshPush()})}
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function matchBuild(info,target){return !!info&&info.build===target.build&&(!target.sha256||info.sha256===target.sha256)}
 async function installRelease(){
@@ -473,10 +443,10 @@ function openUpdate(){if(!$("releaseDialog").open)$("releaseDialog").showModal()
 if("serviceWorker" in navigator&&window.isSecureContext){
  navigator.serviceWorker.addEventListener("controllerchange",()=>{inspectWorkers();checkRelease();refreshPush()});
  navigator.serviceWorker.addEventListener("message",e=>{if(e.data?.type==="RondaDailyOpen"&&safeToReload()){if(e.data.section==="update")openUpdate();else{showPage("progress");selectProgress(e.data.section==="shop"?"shop":"missions")}}});
- navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;inspectWorkers();refreshPush();reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{});
+ navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{registration=reg;inspectWorkers();refreshPush();reg.addEventListener("updatefound",()=>watchWorker(reg.installing));watchWorker(reg.installing);reg.update().catch(()=>{})}).catch(()=>{pushSetupError="No se pudo iniciar el servicio de avisos. Comprueba la conexión e inténtalo de nuevo.";paintPush()});
 }
 function checkUpdates(){if(!document.hidden){registration?.update().catch(()=>{});checkRelease()}}
-document.addEventListener("visibilitychange",()=>{checkUpdates();if(!document.hidden)refreshPush()});window.addEventListener("online",checkUpdates);setInterval(checkUpdates,60000);
+document.addEventListener("visibilitychange",()=>{checkUpdates();if(!document.hidden)refreshPush()});window.addEventListener("online",()=>{checkUpdates();refreshPush()});setInterval(checkUpdates,60000);
 $("profileUpdate").onclick=openUpdate;$("updateOpen").onclick=openUpdate;$("releaseApply").onclick=installRelease;$("releaseClose").onclick=()=>$("releaseDialog").close();
 $("profileVersion").textContent="Versión "+APP_VERSION+(APP_BUILD==="dev"?"":" · "+APP_BUILD.slice(0,6));
 const expectedBuild=sessionStorage.getItem("rondaExpectedBuild");

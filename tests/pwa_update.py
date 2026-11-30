@@ -35,6 +35,9 @@ with TemporaryDirectory() as tmp:
             page.wait_for_function("!!navigator.serviceWorker.controller",timeout=30000)
             expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
             page.evaluate("localStorage.setItem('rondaUpdateQa','retained')")
+            results = Path("test-results")
+            results.mkdir(exist_ok=True)
+            page.screenshot(path=str(results/"before-update.png"))
             page.locator("#solo").click()
             expect(page.locator("#game")).to_be_visible()
             # Simulate another Pages deployment with a distinct build ID.
@@ -42,6 +45,7 @@ with TemporaryDirectory() as tmp:
             version = original_title.rsplit("·",1)[1].strip()+".1"
             title = original_title.rsplit("·",1)[0]+"· "+version
             html = (root/"index.html").read_text().replace(first,next_build).replace(original_title,title)
+            html = html.replace('<style id="rondaTheme">', '<style id="rondaTheme">:root{--qa-build-marker: updated;}')
             (root/"index.html").write_text(html)
             next_digest = hashlib.sha256((root/"index.html").read_bytes()).hexdigest()
             (root/"sw.js").write_text(re.sub(r'const HTML_SHA="[a-f0-9]{64}"', 'const HTML_SHA="'+next_digest+'"', worker.replace(first,next_build)))
@@ -62,6 +66,13 @@ with TemporaryDirectory() as tmp:
             expect(page).to_have_title(title,timeout=30000)
             assert page.evaluate("localStorage.getItem('rondaUpdateQa')")=="retained"
             page.wait_for_function("!!navigator.serviceWorker.controller",timeout=30000)
+            expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
+            assert page.locator("meta[name=ronda-build]").get_attribute("content")==next_build
+            assert page.evaluate("document.getElementById('appNav').getBoundingClientRect().bottom<=innerHeight+2")
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+            assert page.locator("#rondaTheme").count()==1 and page.locator("#rondaSocial").count()==1
+            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--qa-build-marker').trim()")== "updated"
+            page.screenshot(path=str(results/"first-frame-after-update.png"))
             ctx.set_offline(True)
             page.reload()
             expect(page).to_have_title(title)
