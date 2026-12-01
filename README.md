@@ -4,7 +4,7 @@ Juego de cartas instalable. Producción en [GitHub Pages](https://papimatcoding.
 
 ## Estado y hoja de ruta
 
-8.4.2 es la base publicada. 8.4.3 revisa estabilidad, legibilidad, avisos y vibración. La 8.5 queda fuera de este parche.
+8.4.4 reúne el rediseño de las cartas del Izakaya, la nueva portada y la reorganización de Amigos. La versión anterior incorporó mejoras de estabilidad, avisos y vibración.
 
 ## Diseño
 

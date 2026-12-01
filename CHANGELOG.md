@@ -1,5 +1,11 @@
 # Cambios
 
+## 8.4.4
+
+- Rediseño de las 37 cartas del Izakaya con ilustraciones cartoon y un marco común por categoría.
+- Portada con cartas reales del juego y apartado de Amigos con lista, bandeja y búsqueda.
+- Corrección de la navegación inferior tras actualizar desde una notificación.
+
 ## 8.4.3
 
 - Un control de Web Push con solicitud explícita de permiso, diagnóstico y prueba.

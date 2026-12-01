@@ -52,6 +52,23 @@ with sync_playwright() as pw:
         page.goto(url)
         expect(page.locator("#appNav")).to_be_visible()
         expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
+        featured = page.locator("#posterCards .catalog-face")
+        expect(featured.locator("strong")).to_have_text(["Gyozas","Nigiri","Edamame"])
+        expect(featured.locator(".catalog-price")).to_have_text(["10,00 €","20,00 €","10,00 €"])
+        expect(featured.locator(".catalog-art svg")).to_have_count(3)
+        for price in featured.locator(".catalog-price").all():
+            expect(price).to_be_in_viewport(ratio=0.95)
+        assert featured.locator("strong").evaluate_all("""names => names.every(name => {
+            const text = document.createRange();
+            text.selectNodeContents(name);
+            return text.getClientRects().length === 1;
+        })"""), "A featured card name wraps onto a second line"
+        if page.locator("#installEntry").is_visible():
+            assert page.evaluate("""() => {
+                const profile=document.getElementById('socialEntry').getBoundingClientRect();
+                const install=document.getElementById('installEntry').getBoundingClientRect();
+                return install.top >= profile.bottom - 1;
+            }"""), "Profile and installation actions overlap"
         page.screenshot(path=str(out / f"{width}x{height}-home.png"))
         for key in ("cards","friends","progress","profile"):
             page.locator("#nav-"+key).click()
@@ -61,8 +78,41 @@ with sync_playwright() as pw:
             assert page.evaluate("document.getElementById('appNav').getBoundingClientRect().bottom <= innerHeight+2")
             if key=="cards":
                 expect(page.locator("#libraryGrid .catalog-card")).to_have_count(37)
-                page.locator("#libraryFilters button").filter(has_text="Carne").click()
+                expect(page.locator("#libraryGrid .catalog-art .dish-art")).to_have_count(37)
+                misaligned = page.locator("#libraryGrid .catalog-face").evaluate_all("""faces => {
+                    const inside = (a,b) => a.left >= b.left-1 && a.right <= b.right+1 &&
+                        a.top >= b.top-1 && a.bottom <= b.bottom+1;
+                    return faces.flatMap(face => {
+                        const name=face.querySelector('strong'), price=face.querySelector('.catalog-price');
+                        const art=face.querySelector('svg'), range=document.createRange(), view=art.viewBox.baseVal;
+                        const painted=art.getBBox();
+                        const frame=face.getBoundingClientRect(), amount=price.getBoundingClientRect();
+                        range.selectNodeContents(name);
+                        const lines=[...range.getClientRects()];
+                        const broken=lines.some(line=>!inside(line,frame) ||
+                            (line.right>amount.left+1 && line.left<amount.right-1 &&
+                             line.bottom>amount.top+1 && line.top<amount.bottom-1));
+                        const clipped=painted.x<view.x-1 || painted.y<view.y-1 ||
+                            painted.x+painted.width>view.x+view.width+1 ||
+                            painted.y+painted.height>view.y+view.height+1;
+                        return broken || clipped || !inside(amount,frame) ||
+                            !inside(art.getBoundingClientRect(),frame) ? [name.textContent] : [];
+                    });
+                }""")
+                assert not misaligned, f"Card content outside its visual bounds: {misaligned} at {width}x{height}"
+                art_height_delta = page.locator("#libraryGrid .catalog-art").evaluate_all("""areas => {
+                    const heights=areas.map(area=>area.getBoundingClientRect().height);
+                    return Math.max(...heights)-Math.min(...heights);
+                }""")
+                assert art_height_delta <= 2, f"Uneven catalogue illustration areas at {width}x{height}"
+                assert page.evaluate("""() => [...document.querySelectorAll('#posterCards .catalog-face')].every(face =>
+                    [...document.querySelectorAll('#libraryGrid .catalog-face')].some(card => face.isEqualNode(card))
+                )"""), "The cover showed a different card face from the catalogue"
+                meat_filter = page.locator("#libraryFilters button").filter(has_text="Carne")
+                meat_filter.focus()
+                meat_filter.press("Enter")
                 expect(page.locator("#libraryGrid .catalog-card")).to_have_count(8)
+                expect(meat_filter).to_be_focused()
                 page.locator("#libraryFilters button").filter(has_text="Todas").click()
                 expect(page.locator("#libraryGrid .catalog-card")).to_have_count(37)
             elif key=="progress":
@@ -142,6 +192,49 @@ with sync_playwright() as pw:
         expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
         assert not errors, errors
         context.close()
+    context = browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+    page = context.new_page()
+    page.add_init_script("""localStorage.setItem('rondaAuth7', JSON.stringify({
+      access_token:'qa',refresh_token:'qa',expires_at:4102444800,user_id:'me'}))""")
+    friend = {"user_id":"friend","display_name":"Álex","handle":"alex","avatar":"maki","status":"accepted","online":True}
+    incoming = {"user_id":"incoming","display_name":"Luz","handle":"luz","avatar":"tofu","status":"pending","incoming":True}
+    sent = {"user_id":"sent","display_name":"Martín","handle":"martin","avatar":"nigiri","status":"pending"}
+    overview = {"profile":{"user_id":"me","display_name":"Eva","handle":"eva","avatar":"sake"},
+                "friends":[friend,incoming,sent],"invites":[{"id":"invite","room":"ABC123","sender":"Lola"}]}
+
+    def social_response(route):
+        body = route.request.post_data_json
+        command = body.get("command",{}) if body.get("type") == "social" else {}
+        if command.get("type") == "search":
+            result = {"profile":friend if command["handle"] == "alex" else None}
+        else:
+            if command.get("type") == "accept" and command["target"] == "incoming":
+                incoming.update(status="accepted", incoming=False)
+            result = overview if command else {"error":"AUTH_UNAVAILABLE"}
+        route.fulfill(json=result, headers={"access-control-allow-origin":"*"})
+
+    page.route("**/functions/v1/ronda-game", social_response)
+    page.goto(url)
+    page.locator("#nav-friends").click()
+    expect(page.locator("#friendsList")).to_contain_text("Álex")
+    expect(page.locator("#friendsList")).not_to_contain_text("Luz")
+    page.get_by_label("Filtrar mis amigos").fill("sin coincidencia")
+    expect(page.locator("#friendsList")).to_contain_text("Ningún amigo coincide")
+    page.get_by_role("button", name="Bandeja").click()
+    expect(page.locator("#invitesList")).to_contain_text("Lola")
+    expect(page.locator("#sentRequests")).to_contain_text("Martín")
+    page.locator("#incomingRequests").get_by_role("button",name="Aceptar").click()
+    expect(page.locator("#incomingRequests")).not_to_contain_text("Luz")
+    page.get_by_role("button", name="Añadir").click()
+    page.get_by_label("Usuario exacto").fill("@Alex")
+    page.locator("#friendForm").get_by_role("button", name="Buscar").click()
+    expect(page.locator("#searchResult")).to_contain_text("Ya sois amigos")
+    page.screenshot(path=str(out / "390x844-social-add.png"))
+    page.get_by_label("Usuario exacto").fill("@Otro")
+    expect(page.locator("#searchResult")).not_to_contain_text("Álex")
+    page.get_by_role("button", name="Bandeja").click()
+    page.screenshot(path=str(out / "390x844-social-inbox.png"))
+    context.close()
     browser.close()
 server.shutdown()
 built.cleanup()

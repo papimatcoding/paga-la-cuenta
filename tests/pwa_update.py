@@ -34,6 +34,7 @@ with TemporaryDirectory() as tmp:
             page.goto(f"http://127.0.0.1:{srv.server_port}/")
             page.wait_for_function("!!navigator.serviceWorker.controller",timeout=30000)
             expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
+            page.wait_for_function("document.querySelector('#lobbyScene')?.naturalWidth > 0", timeout=2500)
             page.evaluate("localStorage.setItem('rondaUpdateQa','retained')")
             results = Path("test-results")
             results.mkdir(exist_ok=True)
@@ -58,25 +59,34 @@ with TemporaryDirectory() as tmp:
             expect(page.locator("#game")).to_be_visible()
             page.evaluate("leaveRoom(false)")
             assert page.title()==original_title
-            page.locator("#nav-profile").click()
-            page.locator("#profileUpdate").click()
+            page.goto(f"http://127.0.0.1:{srv.server_port}/?progress=update")
+            expect(page.locator("#releaseDialog")).to_be_visible()
             expect(page.locator("#releaseVersion")).to_contain_text(version,timeout=10000)
             expect(page.locator("#releaseState")).to_contain_text("Lista para actualizar",timeout=10000)
             page.locator("#releaseApply").click()
             expect(page).to_have_title(title,timeout=30000)
+            assert "progress=update" not in page.url
+            expect(page.locator("#releaseDialog")).not_to_be_visible()
             assert page.evaluate("localStorage.getItem('rondaUpdateQa')")=="retained"
             page.wait_for_function("!!navigator.serviceWorker.controller",timeout=30000)
             expect(page.locator("#nav-play")).to_have_attribute("aria-current","page")
             assert page.locator("meta[name=ronda-build]").get_attribute("content")==next_build
-            assert page.evaluate("document.getElementById('appNav').getBoundingClientRect().bottom<=innerHeight+2")
+            expect(page.locator("#appNav")).to_be_in_viewport(ratio=0.99)
+            page.locator("#nav-cards").click()
+            expect(page.locator("#libraryScreen")).to_be_visible()
+            page.locator("#nav-play").click()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
             assert page.locator("#rondaTheme").count()==1 and page.locator("#rondaSocial").count()==1
             assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--qa-build-marker').trim()")== "updated"
             page.screenshot(path=str(results/"first-frame-after-update.png"))
             # Version 8.4.2 supplied a timestamp and persisted the real build in storage.
             page.evaluate("build => sessionStorage.setItem('rondaExpectedBuild', build)", next_build)
-            page.goto(f"http://127.0.0.1:{srv.server_port}/?updated=qa42time")
+            page.goto(f"http://127.0.0.1:{srv.server_port}/?updated=qa42time&progress=update")
             expect(page.locator("#updateStatus")).to_contain_text("Actualizado")
+            expect(page.locator("#releaseDialog")).not_to_be_visible(timeout=2500)
+            expect(page.locator("#appNav")).to_be_in_viewport(ratio=0.99)
+            page.locator("#nav-friends").click()
+            expect(page.locator("#socialDialog")).to_be_visible()
             ctx.set_offline(True)
             page.reload()
             expect(page).to_have_title(title)
@@ -85,10 +95,17 @@ with TemporaryDirectory() as tmp:
             assert page.locator("#rondaTheme").count()==1 and page.locator("#rondaSocial").count()==1
             assert page.evaluate("getComputedStyle(document.getElementById('appNav')).display")=="grid"
             assert page.evaluate("document.getElementById('appNav').getBoundingClientRect().bottom<=innerHeight+2")
+            page.wait_for_function("document.querySelector('#lobbyScene')?.naturalWidth > 0")
+            assert page.evaluate("""async () => {
+                const scene=document.getElementById('lobbyScene');
+                const build=document.querySelector('meta[name=ronda-build]').content;
+                const cache=await caches.open('ronda-shell-'+build);
+                return Boolean(await cache.match(scene.currentSrc));
+            }""")
             page.locator("#solo").click()
             expect(page.locator("#hand .card").first).to_be_visible()
             assert not errors, errors
-            print("PASS: active game uninterrupted; manual verified update; stale recovery URL ignored; retained storage and offline play.")
+            print("PASS: active game uninterrupted; notification and legacy update links leave navigation usable; retained storage and offline play.")
             browser.close()
     finally:
         srv.shutdown()

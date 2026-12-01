@@ -25,7 +25,12 @@ class Shell(HTMLParser):
 p=Shell();p.feed(raw.decode("utf-8"))
 assert p.build==meta["build"] and not p.external
 assert len(set(p.ids))==len(p.ids)
-assert {"rondaTheme","rondaSocial","appNav","releaseApply","dailyNotice","journeyRoute"}.issubset(p.ids)
+assert {"rondaTheme","rondaCardArt","rondaSocial","appNav","releaseApply","dailyNotice","journeyRoute"}.issubset(p.ids)
 for path in ("manifest.webmanifest","icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"):
     assert (root/path).is_file(),path
+for asset in ("table-night.webp","barlow-condensed-800.woff2"):
+    assert (root/"assets"/asset).stat().st_size>0
+    assert f"./assets/{asset}?v={meta['build']}" in raw.decode("utf-8")
+    assert f'"./assets/{asset}?v="+BUILD' in worker
+assert (root/"assets/OFL-Barlow.txt").is_file()
 print("PASS release integrity:", meta["version"],meta["build"],len(p.ids),"unique IDs")

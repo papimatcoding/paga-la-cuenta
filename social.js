@@ -25,6 +25,104 @@ function row(parent,tag,text,cls){let n=document.createElement(tag);if(cls)n.cla
 function button(parent,label,fn,cls="alt"){let b=row(parent,"button",label,cls);b.type="button";b.onclick=fn;return b}
 function avatar(type){let span=document.createElement("span");span.className="social-avatar";const cards={sake:{t:"vino"},ramen:{t:"tapa",cat:"carne",name:"Ramen de cerdo"},nigiri:{t:"tapa",cat:"pescado",name:"Nigiri"},maki:{t:"tapa",cat:"pescado",name:"Maki"},tarta:{t:"tarta"},cafe:{t:"cafe"},premium:{t:"premium"},tofu:{t:"tapa",cat:"vegetal",name:"Tofu"}};span.innerHTML=art(cards[type]||cards.sake);return span}
 function showPerson(parent,p,label){let r=document.createElement("div");r.className="social-person";r.append(avatar(p.avatar));let c=document.createElement("div");c.className="social-person-text";row(c,"b",p.display_name||p.sender||"Comensal");row(c,"small",label||("@"+p.handle));r.append(c);let actions=document.createElement("div");actions.className="social-person-actions";r.append(actions);parent.append(r);return actions}
+const friendViews=[...document.querySelectorAll("[data-friend-view]")];
+let friendsKey="",searchProfile=null,searchRevision=0;
+function showFriendView(view){
+ for(const control of friendViews){
+  const selected=control.dataset.friendView===view;
+  control.setAttribute("aria-pressed",String(selected));
+  $(control.getAttribute("aria-controls")).classList.toggle("hidden",!selected);
+ }
+}
+function renderFriends(){
+ const all=data?.friends||[],invites=data?.invites||[];
+ const friends=all.filter(f=>f.status==="accepted");
+ const incoming=all.filter(f=>f.status==="pending"&&f.incoming);
+ const sent=all.filter(f=>f.status==="pending"&&!f.incoming);
+ const query=$("friendFilter").value.trim().toLocaleLowerCase("es").replace(/^@/,"");
+ const invited=new Set(friends.filter(f=>sentInvites.get(room+"|"+f.user_id)>Date.now()).map(f=>f.user_id));
+ const key=JSON.stringify([identity(),all,invites,query,room,cloudAccount,!!v,roster.length>=8,inviteFlow,[...invited]]);
+ if(key===friendsKey)return;
+ friendsKey=key;
+ $("friendTotal").textContent=String(friends.length);
+ const pending=incoming.length+invites.length;
+ $("friendPending").textContent=pending?String(pending):"";
+ $("friendInbox").setAttribute("aria-label",pending?"Bandeja, "+pending+" pendientes":"Bandeja");
+ const focused=document.activeElement?.dataset.friendAction;
+ const lists=["friendsList","invitesList","incomingRequests","sentRequests"].map($);
+ for(const list of lists)list.replaceChildren();
+ const [friendList,inviteList,incomingList,sentList]=lists;
+ const action=(parent,id,label,fn,style)=>{
+  const control=button(parent,label,fn,style);
+  control.dataset.friendAction=id+"-"+label;
+  return control;
+ };
+ const shown=friends.filter(f=>[f.handle,f.display_name].some(value=>value.toLocaleLowerCase("es").includes(query)));
+ shown.sort((a,b)=>Number(!!b.online)-Number(!!a.online)||a.display_name.localeCompare(b.display_name,"es"));
+ for(const friend of shown){
+  const actions=showPerson(friendList,friend,"@"+friend.handle+(friend.online?" · Activo recientemente":""));
+  if(!v&&(!cloud||cloudAccount===identity())){
+   const waiting=cloud&&invited.has(friend.user_id);
+   const control=action(actions,friend.user_id,waiting?"Enviada ✓":cloud?"Invitar":"Jugar juntos",()=>inviteFriend(friend),"");
+   control.disabled=!!waiting||inviteFlow||!!cloud&&roster.length>=8;
+  }
+  action(actions,friend.user_id,"Quitar",()=>{
+   if(confirm("¿Quitar de tus amigos a "+friend.display_name+"?"))command({type:"remove",target:friend.user_id});
+  });
+ }
+ if(!friends.length){
+  row(friendList,"p","Añade a alguien por su usuario para invitarle a jugar.","social-empty");
+  button(friendList,"Añadir amigos",()=>{showFriendView("add");$("friendHandle").focus()},"");
+ }else if(!shown.length)row(friendList,"p","Ningún amigo coincide con ese nombre o usuario.","social-empty");
+ for(const invite of invites){
+  const actions=showPerson(inviteList,{display_name:invite.sender,avatar:"sake"},"Mesa "+invite.room);
+  action(actions,invite.id,"Entrar",async()=>{
+   if(cloud||v){showMessage("Sal de tu partida actual antes de entrar a otra.");return}
+   showPage("play");$("code").value=invite.room;await enterCloud("join",invite.room);
+   if(cloud&&room===invite.room)await command({type:"dismiss",id:invite.id},false);
+  },"");
+  action(actions,invite.id,"Ignorar",()=>command({type:"dismiss",id:invite.id}));
+ }
+ for(const friend of incoming){
+  const actions=showPerson(incomingList,friend);
+  action(actions,friend.user_id,"Aceptar",()=>command({type:"accept",target:friend.user_id}),"");
+  action(actions,friend.user_id,"Rechazar",()=>command({type:"remove",target:friend.user_id}));
+ }
+ for(const friend of sent)action(showPerson(sentList,friend),friend.user_id,"Cancelar",()=>command({type:"remove",target:friend.user_id}));
+ for(const [list,message] of [[inviteList,"Sin invitaciones pendientes."],[incomingList,"Sin solicitudes recibidas."],[sentList,"Sin solicitudes enviadas."]]){
+  if(!list.children.length)row(list,"p",message,"social-empty");
+ }
+ if(focused){
+  const next=lists.flatMap(list=>[...list.querySelectorAll("[data-friend-action]")]).find(control=>control.dataset.friendAction===focused&&!control.disabled);
+  (next||friendViews.find(control=>control.getAttribute("aria-pressed")==="true"))?.focus({preventScroll:true});
+ }
+}
+function renderSearchResult(){
+ const box=$("searchResult");
+ if(!searchProfile){box.replaceChildren();return}
+ const target=searchProfile.user_id;
+ const relationship=data?.friends?.find(friend=>friend.user_id===target);
+ const self=target===identity(),accepted=relationship?.status==="accepted",canAccept=relationship?.status==="pending"&&relationship.incoming;
+ const label=self?"Tu perfil":accepted?"Ya sois amigos":canAccept?"Aceptar solicitud":relationship?"Solicitud enviada":"Añadir amigo";
+ if(box.dataset.target===target&&box.querySelector("button")?.textContent===label)return;
+ const focused=box.contains(document.activeElement);
+ box.dataset.target=target;
+ box.replaceChildren();
+ const control=button(showPerson(box,searchProfile),label,async()=>{
+  control.disabled=true;
+  const ok=await command({type:canAccept?"accept":"request",target});
+  if(!ok||box.contains(control))control.disabled=false;
+ },"");
+ control.disabled=self||accepted||!!relationship&&!canAccept;
+ if(focused)(control.disabled?$("friendSearch"):control).focus({preventScroll:true});
+}
+function resetFriendSearch(){
+ searchRevision++;
+ searchProfile=null;
+ $("friendSearchStatus").textContent="";
+ $("friendSearch").disabled=false;
+ renderSearchResult();
+}
 function unlocked(st){return [{title:"Primera ronda",desc:"Completa una partida online.",done:st.games>=1},{title:"Cuenta saldada",desc:"Gana tu primera partida.",done:st.wins>=1},{title:"Cliente habitual",desc:"Completa 10 partidas.",done:st.games>=10},{title:"Mecenas",desc:"Juega 10 propinas.",done:st.tips>=10},{title:"Menú de lujo",desc:"Usa 10 Premium.",done:st.premiums>=10},{title:"Chef del caos",desc:"Quema 10 platos.",done:st.burns>=10}]}
 function render(){
  refreshPush();
@@ -43,18 +141,8 @@ function render(){
  if(p&&document.activeElement!==$("profileHandle")&&document.activeElement!==$("profileName")&&document.activeElement!==$("profileAvatar")){if(!$("profileForm").dataset.edited){$("profileHandle").value=p.handle;$("profileName").value=p.display_name;$("profileAvatar").value=p.avatar}}
  if(!p&&!$("profileForm").dataset.edited)$("profileName").value=$("name").value||"";renderAvatarPicker();
  if(ready&&!cloud&&!v&&!$("name").matches(":focus"))$("name").value=p.display_name;
- const friends=$("friendsList");friends.replaceChildren();
- for(const friend of data?.friends||[]){
-  let label="@"+friend.handle+" · "+(friend.status==="accepted"?(friend.online?"Activo recientemente":"Desconectado"):(friend.incoming?"Solicitud recibida":"Solicitud enviada"));
-  let actions=showPerson(friends,friend,label);
-  if(friend.status==="pending"&&friend.incoming)button(actions,"Aceptar",()=>command({type:"accept",target:friend.user_id}),"");
-  if(friend.status==="accepted"&&!v&&(!cloud||cloudAccount===identity())){let sent=cloud&&sentInvites.get(room+"|"+friend.user_id)>Date.now();let b=button(actions,sent?"Enviada ✓":cloud?"Invitar":"Jugar juntos",()=>inviteFriend(friend),"");b.disabled=!!sent||inviteFlow||cloud&&roster.length>=8}
-  button(actions,friend.status==="accepted"?"Quitar":friend.incoming?"Rechazar":"Cancelar",()=>{if(friend.status!=="accepted"||confirm("¿Quitar de tus amigos a "+friend.display_name+"?"))command({type:"remove",target:friend.user_id})});
- }
- if(!friends.children.length)row(friends,"p","Todavía no tienes amigos. Busca su usuario exacto.","social-empty");
- let invites=$("invitesList");invites.replaceChildren();
- for(let inv of data?.invites||[]){let actions=showPerson(invites,{display_name:inv.sender,avatar:"sake"},"Te invita a la mesa "+inv.room);button(actions,"Entrar",async()=>{if(cloud||v){showMessage("Sal de tu partida actual antes de entrar a otra.");return}showPage("play");$("code").value=inv.room;await enterCloud("join",inv.room);if(cloud&&room===inv.room)await command({type:"dismiss",id:inv.id},false)},"");button(actions,"Ignorar",()=>command({type:"dismiss",id:inv.id}))}
- if(!invites.children.length)row(invites,"p","No tienes invitaciones pendientes.","social-empty");
+ if(ready)renderSearchResult();
+ else if(searchProfile||$("friendSearch").disabled)resetFriendSearch();
  let st=data?.stats||{games:0,wins:0,xp:0,tips:0,premiums:0,burns:0},level=1+Math.floor(st.xp/250);
  $("progressLevel").textContent="Nivel "+level;$("progressXp").textContent=st.xp+" XP · "+(st.xp%250)+"/250 para el siguiente";$("progressBar").value=st.xp%250;
  let stats=$("progressStats");stats.replaceChildren();for(let [label,val] of [["Partidas",st.games],["Victorias",st.wins],["% victoria",st.games?Math.round(st.wins/st.games*100)+"%":"—"],["Mejor saldo",st.best==null?"—":money(Number(st.best))]]){let el=document.createElement("div");row(el,"strong",String(val));row(el,"small",label);stats.append(el)}
@@ -63,16 +151,18 @@ function render(){
  updateResume();roomChanged();renderProgress();if(identity()&&progressUser!==identity()&&!progressBusy)loadProgress();
 }
 async function refresh(announce=true){if(!session||busy||overviewBusy)return;overviewBusy=true;let revision=socialRevision,uid=session.user_id;try{let result=await request({type:"overview"});if(revision!==socialRevision||!session||session.user_id!==uid)return;data=result;if(result.profile?.user_id&&!session.user_id){session.user_id=result.profile.user_id;save(session)}render();if(announce)showMessage("")}catch(e){if(revision===socialRevision&&announce)showMessage(errorText(e));}finally{overviewBusy=false}}
-async function command(c,announce=true){if(busy)return false;busy=true;socialRevision++;try{let d=await request(c);if(c.type==="search"){let box=$("searchResult");box.replaceChildren();if(d.profile){let actions=showPerson(box,d.profile);const target=d.profile.user_id,relationship=data?.friends?.find(friend=>friend.user_id===target);
- const action=relationship?.incoming&&relationship.status==="pending"?"accept":"request";
- const label=target===identity()?"Tu perfil":relationship?.status==="accepted"?"Ya sois amigos":action==="accept"?"Aceptar solicitud":relationship?"Solicitud enviada":"Añadir amigo";
- const control=button(actions,label,async()=>{
-  control.disabled=true;
-  const ok=await command({type:action,target});
-  control.disabled=ok;
-  if(ok)control.textContent=action==="accept"?"Ya sois amigos":"Solicitud enviada";
- },"");
- control.disabled=target===identity()||!!relationship&&action!=="accept"}else row(box,"p","No hemos encontrado ese usuario.","social-empty")}else{data=d;$("profileForm").dataset.edited="";render()}if(announce)showMessage(c.type==="invite"?"Invitación enviada.":c.type==="request"?"Solicitud enviada.":c.type==="accept"?"Solicitud aceptada.":"");return true}catch(e){showMessage(errorText(e));return false}finally{busy=false}}
+async function command(c,announce=true){
+ if(busy)return false;
+ busy=true;socialRevision++;
+ try{
+  data=await request(c);
+  if(c.type==="profile")$("profileForm").dataset.edited="";
+  render();
+  if(announce)showMessage({invite:"Invitación enviada.",request:"Solicitud enviada.",accept:"Solicitud aceptada.",remove:"Lista de amigos actualizada.",dismiss:"Invitación descartada."}[c.type]||"");
+  return true;
+ }catch(e){showMessage(errorText(e));return false}
+ finally{busy=false}
+}
 const pageTitles={profile:["Pasaporte","Tu identidad y tus preferencias."],friends:["Amigos","Comparte mesa con tus compañeros."],progress:["Mi viaje","Cada partida te acerca al siguiente destino."]};
 function showPage(page){
  if(!["play","cards","profile","friends","progress"].includes(page))page="play";
@@ -93,6 +183,7 @@ function roomChanged(){
  $("inviteFriends").disabled=!available||roster.length>=8;
  $("roomInviteHint").textContent=direct?"Invita a un amigo de tu lista o comparte el enlace.":available?"Como invitado puedes compartir el enlace. Para usar tu lista de amigos, inicia sesión antes de crear la mesa.":"";
  $("friendRoomBanner").classList.toggle("hidden",!available);
+ if(identity())renderFriends();
  $("friendRoomCode").textContent=available?room:"";if($("inviteDialog").open){if(!available||room!==inviteDialogRoom)$("inviteDialog").close();else renderInviteSheet()}
 }
 async function inviteFriend(friend){
@@ -145,7 +236,30 @@ function renderAvatarPicker(){let root=$("profileAvatarPreview"),select=$("profi
 $("profileAvatar").onchange=renderAvatarPicker;$("profileSettings").onclick=()=>$("feedbackSettings").click();$("profileInstall").onclick=()=>$("installButton").click();
 $("profileForm").oninput=()=>$("profileForm").dataset.edited="1";
 $("profileForm").onsubmit=e=>{e.preventDefault();command({type:"profile",handle:$("profileHandle").value,name:$("profileName").value,avatar:$("profileAvatar").value})};
-$("friendForm").onsubmit=e=>{e.preventDefault();command({type:"search",handle:$("friendHandle").value})};
+for(const control of friendViews)control.onclick=()=>showFriendView(control.dataset.friendView);
+$("friendFilter").oninput=renderFriends;
+$("friendHandle").oninput=resetFriendSearch;
+$("friendForm").onsubmit=async event=>{
+ event.preventDefault();
+ const user=identity();
+ if(!user)return;
+ resetFriendSearch();
+ const revision=searchRevision;
+ const handle=$("friendHandle").value.trim().replace(/^@/,"").toLowerCase();
+ $("friendSearch").disabled=true;
+ $("friendSearchStatus").textContent="Buscando…";
+ try{
+  const result=await request({type:"search",handle});
+  if(revision!==searchRevision||user!==identity())return;
+  searchProfile=result.profile||null;
+  $("friendSearchStatus").textContent=searchProfile?"Perfil encontrado.":"No encontramos ese usuario. Comprueba el nombre e inténtalo de nuevo.";
+  renderSearchResult();
+ }catch(e){
+  if(revision===searchRevision&&user===identity())$("friendSearchStatus").textContent=errorText(e);
+ }finally{
+  if(revision===searchRevision)$("friendSearch").disabled=false;
+ }
+};
 $("socialAuthForm").onsubmit=async e=>{e.preventDefault();if(busy||cloud||v){showMessage("Sal de la sala antes de cambiar de identidad.");return}let mode=e.submitter?.value||"login",email=$("authEmail").value.trim(),password=$("authPassword").value;busy=true;$("authPassword").value="";try{if(mode==="signup"){let redirect=new URL("./",location.href).href;let d=await auth("/signup?redirect_to="+encodeURIComponent(redirect),{email,password});if(!d.access_token){showMessage("Revisa tu correo y confirma la cuenta. Después vuelve aquí e inicia sesión.");return}save(tokenRecord(d))}else save(tokenRecord(await auth("/token?grant_type=password",{email,password})));data=null;try{data=await request({type:"overview"});showMessage(data.profile?"Sesión iniciada.":"Elige tu nombre, usuario y avatar.")}catch(ex){showMessage(errorText(ex))}render()}catch(ex){showMessage(errorText(ex))}finally{busy=false}};
 $("socialLogout").onclick=async()=>{if(cloud||v){showMessage("Sal de la sala antes de cerrar sesión.");return}if(busy||pushWork)return;busy=true;try{if(pushSupported()&&storageGet("rondaPushOwner"))try{await disablePush()}catch{}await auth("/logout",null,await tokenFor())}catch{}finally{save(null);data=null;activeTab="profile";$("profileForm").reset();$("profileForm").dataset.edited="";render();showMessage("Sesión cerrada.");busy=false}};
 $("authRecover").onclick=async()=>{let email=$("authEmail").value.trim();if(!email||!$("authEmail").checkValidity()){showMessage("Escribe tu correo primero.");return}if(busy)return;busy=true;try{await auth("/recover?redirect_to="+encodeURIComponent(new URL("./",location.href).href),{email});showMessage("Si la cuenta existe, recibirás un correo de recuperación.")}catch(e){showMessage(errorText(e))}finally{busy=false}};
@@ -413,8 +527,8 @@ async function checkRelease(manual=false){
   if(!/^[a-f0-9]{16}$/.test(d.build)||!/^[0-9]+(?:\.[0-9]+){1,3}$/.test(d.version)||d.entry!=="latest.html"||!/^[a-f0-9]{64}$/.test(d.sha256)||!Array.isArray(d.notes))throw Error("manifest");
   remoteRelease={...d,notes:d.notes.filter(x=>typeof x==="string").slice(0,8).map(x=>x.slice(0,250))};
   await inspectWorkers();
-  if(manual)$("releaseState").textContent=knownUpdate()?"Lista para actualizar.":"Tienes la última versión.";
- }catch{if(manual)$("releaseState").textContent="No se pudo consultar la versión publicada. Revisa tu conexión."}
+  if(manual||$("releaseDialog").open)$("releaseState").textContent=knownUpdate()?"Lista para actualizar.":"Tienes la última versión.";
+ }catch{if(manual||$("releaseDialog").open)$("releaseState").textContent="No se pudo consultar la versión publicada. Revisa tu conexión."}
  finally{checkingUpdate=false;paintUpdate()}
 }
 function watchWorker(worker){if(!worker)return;worker.addEventListener("statechange",()=>{if(["installed","activated","redundant"].includes(worker.state))inspectWorkers();if(worker.state==="activated")refreshPush()})}
@@ -452,7 +566,9 @@ async function installRelease(){
   try{sessionStorage.setItem("rondaExpectedBuild",target.build)}catch{}
   applying=true;
   // A single navigation, controlled by the verified new worker's precached shell.
-  const next=new URL("./",location.href);next.search=location.search;next.hash=location.hash;next.searchParams.delete("build");next.searchParams.delete("t");next.searchParams.delete("check");next.searchParams.set("updated",target.build);location.replace(next.href);
+  const next=new URL("./",location.href);next.search=location.search;next.hash=location.hash;next.searchParams.delete("build");next.searchParams.delete("t");next.searchParams.delete("check");
+  if(next.searchParams.get("progress")==="update")next.searchParams.delete("progress");
+  next.searchParams.set("updated",target.build);location.replace(next.href);
  }catch(e){applying=false;$("releaseState").textContent=e.message==="busy"?"Guarda tus cambios y vuelve a intentarlo.":"No se pudo activar la versión verificada. Tu progreso y la versión actual se conservan. Inténtalo otra vez."}
  finally{installingUpdate=false;await inspectWorkers();paintUpdate()}
 }
@@ -473,6 +589,7 @@ const expectedBuild=/^[a-f0-9]{16}$/.test(updateMarker||"")?updateMarker:session
 if(expectedBuild){
  try{sessionStorage.removeItem("rondaExpectedBuild")}catch{}
  arrival.searchParams.delete("updated");
+ if(arrival.searchParams.get("progress")==="update")arrival.searchParams.delete("progress");
  history.replaceState(history.state,"",arrival.href);
  document.querySelector("main").scrollTop=0;
  updateNotice(expectedBuild===APP_BUILD?"Actualizado · versión "+APP_VERSION:"La nueva versión no se cargó. Vuelve a comprobar actualizaciones.");

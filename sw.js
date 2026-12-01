@@ -4,7 +4,8 @@ const HTML_SHA="__HTML_SHA__";
 const CACHE="ronda-shell-"+BUILD;
 const root=new URL("./",self.location.href);
 const index=new URL("./index.html",root).href;
-const assets=["./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/maskable-512.png","./icons/icon.svg"].map(p=>new URL(p,root).href);
+const assets=["./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/maskable-512.png","./icons/icon.svg",
+ "./assets/table-night.webp?v="+BUILD,"./assets/barlow-condensed-800.woff2?v="+BUILD].map(p=>new URL(p,root).href);
 async function checkedShell(){
  const response=await fetch(new Request(index+"?build="+BUILD,{cache:"no-store"}));
  if(!response.ok||!response.headers.get("content-type")?.includes("text/html"))throw Error("Shell not available");

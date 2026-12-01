@@ -49,8 +49,8 @@ with sync_playwright() as pw:
         offline = browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
         p = offline.new_page()
         p.goto(url)
-        p.wait_for_function("() => navigator.serviceWorker.getRegistration().then(r=>Boolean(r&&r.active))",timeout=30000)
-        p.reload()
+        # A worker can be active before clients.claim() controls this tab.
+        p.wait_for_function("() => !!navigator.serviceWorker.controller",timeout=30000)
         offline.set_offline(True)
         p.reload()
         expect(p.locator("#solo")).to_be_visible(timeout=15000)
